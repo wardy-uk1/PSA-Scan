@@ -4,6 +4,8 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>PsaScan</AssemblyName>
+    <RootNamespace>PsaScan.App</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />
@@ -13,6 +15,6 @@
     <ProjectReference Include="..\PsaScan.Core\PsaScan.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\..\data\**" CopyToOutputDirectory="PreserveNewest" LinkBase="data" />
+    <None Include="..\..\data\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" LinkBase="data" />
   </ItemGroup>
 </Project>
