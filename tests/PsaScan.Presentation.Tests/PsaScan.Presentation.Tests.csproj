@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\data\**" CopyToOutputDirectory="PreserveNewest" LinkBase="data" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PsaScan.Core\PsaScan.Core.csproj" />
     <ProjectReference Include="..\..\src\PsaScan.Presentation\PsaScan.Presentation.csproj" />
   </ItemGroup>
 

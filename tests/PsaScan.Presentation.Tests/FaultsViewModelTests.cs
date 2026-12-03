@@ -1,0 +1,114 @@
+using System.Text.RegularExpressions;
+using FluentAssertions;
+using PsaScan.Core.Logging;
+
+namespace PsaScan.Presentation.Tests;
+
+public class FaultsViewModelTests
+{
+    private static async Task<Rig> Connected(bool gated = false)
+    {
+        var rig = new Rig(gated: gated);
+        await rig.Connection.ConnectCommand.ExecuteAsync(null);
+        return rig;
+    }
+
+    [Fact]
+    public async Task ScanAll_FillsRowsFromScanner()
+    {
+        using var rig = await Connected();
+        rig.Faults.Modules.Select(m => m.StatusText).Should().AllBe("Waiting…");
+
+        await rig.Faults.ScanAllCommand.ExecuteAsync(null);
+
+        var bsi = rig.Faults.Modules.Single(m => m.Name == "BSI");
+        bsi.StatusText.Should().Be("1 fault(s)");
+        bsi.FaultCount.Should().Be(1);
+        bsi.Faults.Should().HaveCount(1);
+        bsi.IsUnverified.Should().BeFalse();
+        var abs = rig.Faults.Modules.Single(m => m.Name == "ABS");
+        abs.StatusText.Should().Be("No faults");
+        abs.IsUnverified.Should().BeTrue();
+        rig.Faults.IsBusy.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ClearSelected_DeclinedConfirm_SendsNothing()
+    {
+        using var rig = await Connected();
+        rig.ConfirmAnswer = false;
+        rig.Faults.Modules[0].IsSelected = true;
+        var before = rig.Log.Entries.Count;
+
+        await rig.Faults.ClearSelectedCommand.ExecuteAsync(null);
+
+        rig.Confirms.Should().ContainSingle().Which.Should().Be("Clear fault codes from BSI? Codes come back if the fault is still there.");
+        rig.Log.Entries.Count.Should().Be(before);
+    }
+
+    [Fact]
+    public async Task ClearSelected_Confirmed_ClearsAndRescansThatRow()
+    {
+        using var rig = await Connected();
+        rig.Faults.Modules[0].IsSelected = true;
+
+        await rig.Faults.ClearSelectedCommand.ExecuteAsync(null);
+
+        rig.Log.Entries.Should().Contain(e => e.Direction == TrafficDirection.Request && e.Data.SequenceEqual(new byte[] { 0x14, 0xFF, 0xFF, 0xFF }));
+        rig.Faults.Modules[0].StatusText.Should().NotBe("Waiting…");
+    }
+
+    [Fact]
+    public async Task ClearAll_AsksWithFixedMessage()
+    {
+        using var rig = await Connected();
+        rig.ConfirmAnswer = false;
+        await rig.Faults.ClearAllCommand.ExecuteAsync(null);
+        rig.Confirms.Should().ContainSingle().Which.Should().Be("Clear fault codes from all modules? Codes come back if the fault is still there.");
+    }
+
+    [Fact]
+    public async Task Commands_DisabledWhileBusy_AndCancelWorks()
+    {
+        using var rig = await Connected(gated: true);
+        rig.Faults.ScanAllCommand.CanExecute(null).Should().BeTrue();
+
+        rig.Gate!.Hold = true;
+        var running = rig.Faults.ScanAllCommand.ExecuteAsync(null);
+
+        rig.Faults.IsBusy.Should().BeTrue();
+        rig.Faults.ScanAllCommand.CanExecute(null).Should().BeFalse();
+        rig.Faults.ClearAllCommand.CanExecute(null).Should().BeFalse();
+        rig.Faults.ClearSelectedCommand.CanExecute(null).Should().BeFalse();
+        rig.Faults.SaveReportCommand.CanExecute(null).Should().BeFalse();
+        rig.Faults.CancelCommand.CanExecute(null).Should().BeTrue();
+
+        rig.Faults.CancelCommand.Execute(null);
+        await running;
+
+        rig.Faults.IsBusy.Should().BeFalse();
+        rig.Faults.Status.Should().Be("Cancelled");
+        rig.Faults.ScanAllCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ScanAll_NotConnected_Disabled()
+    {
+        using var rig = new Rig();
+        rig.Faults.ScanAllCommand.CanExecute(null).Should().BeFalse();
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task SaveReport_WritesReportViaSaver()
+    {
+        using var rig = await Connected();
+        await rig.Faults.ScanAllCommand.ExecuteAsync(null);
+
+        await rig.Faults.SaveReportCommand.ExecuteAsync(null);
+
+        var saved = rig.Saver.Saved.Should().ContainSingle().Subject;
+        saved.Name.Should().MatchRegex(@"^psa-scan-report-\d{8}-\d{4}\.txt$");
+        saved.Content.Should().Contain("VIN: " + Rig.Vin).And.Contain("BSI").And.Contain("1 fault(s)");
+    }
+}

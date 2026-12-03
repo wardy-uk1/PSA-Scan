@@ -1,0 +1,109 @@
+using System.Text;
+using PsaScan.Core.Database;
+using PsaScan.Core.Logging;
+using PsaScan.Core.Transport;
+using PsaScan.Core.Transport.Simulator;
+using PsaScan.Presentation;
+
+namespace PsaScan.Presentation.Tests;
+
+public sealed class FakeFileSaver : IFileSaver
+{
+    public List<(string Name, string Content)> Saved { get; } = new();
+    public Task<bool> SaveTextAsync(string suggestedFileName, string content)
+    {
+        Saved.Add((suggestedFileName, content));
+        return Task.FromResult(true);
+    }
+}
+
+/// <summary>Wraps a channel and holds every SendAsync until released.</summary>
+public sealed class GateChannel : IDiagnosticChannel
+{
+    private readonly IDiagnosticChannel _inner;
+    public volatile bool Hold;
+    public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public GateChannel(IDiagnosticChannel inner) => _inner = inner;
+    public string Description => _inner.Description;
+    public bool IsOpen => _inner.IsOpen;
+    public Task OpenAsync(CancellationToken ct) => _inner.OpenAsync(ct);
+    public async Task<byte[]> SendAsync(ushort requestId, ushort responseId, byte[] request, TimeSpan timeout, CancellationToken ct)
+    {
+        if (Hold) await Gate.Task.WaitAsync(ct);
+        return await _inner.SendAsync(requestId, responseId, request, timeout, ct);
+    }
+    public ValueTask DisposeAsync() => _inner.DisposeAsync();
+}
+
+/// <summary>Everything a view-model test needs, wired with a simulator recording.</summary>
+public sealed class Rig : IDisposable
+{
+    public const string Vin = "VF7SC9HD8FM000001";
+    public static readonly string RealData = Path.Combine(AppContext.BaseDirectory, "data");
+
+    private readonly string _temp = Path.Combine(Path.GetTempPath(), "psa-vm-" + Guid.NewGuid().ToString("N"));
+    public TrafficLog Log { get; } = new();
+    public TrafficLog Recording { get; } = new();
+    public FakeFileSaver Saver { get; } = new();
+    public List<string> Confirms { get; } = new();
+    public bool ConfirmAnswer { get; set; } = true;
+    public Func<ConnectionSettings, IDiagnosticChannel>? WrapChannel { get; set; }
+    public GateChannel? Gate { get; private set; }
+    public VehicleDatabase Database { get; }
+    public DtcCatalog Catalog { get; }
+    public ConnectionViewModel Connection { get; }
+    public FaultsViewModel Faults { get; }
+    public LogViewModel LogVm { get; }
+
+    public Rig(bool realDatabase = false, bool gated = false, Func<ConnectionSettings, IDiagnosticChannel>? factory = null)
+    {
+        Catalog = DtcCatalog.Load(Path.Combine(RealData, "dtc", "generic.json"));
+        Database = realDatabase ? VehicleDatabase.LoadFrom(RealData) : BuildTestDatabase();
+        AddExchange(0x7E0, 0x7E8, new byte[] { 0x09, 0x02 },
+            new byte[] { 0x49, 0x02, 0x01 }.Concat(Encoding.ASCII.GetBytes(Vin)).ToArray());
+        AddModule(0x752, 0x652, 0x01, 0x23, 0x00, 0x09);      // bsi: one fault
+        AddModule(0x6AD, 0x68D);                              // abs: none
+        AddExchange(0x752, 0x652, new byte[] { 0x14, 0xFF, 0xFF, 0xFF }, new byte[] { 0x54 });
+        AddExchange(0x6AD, 0x68D, new byte[] { 0x14, 0xFF, 0xFF, 0xFF }, new byte[] { 0x54 });
+
+        Func<ConnectionSettings, IDiagnosticChannel> f = factory ?? (_ =>
+        {
+            IDiagnosticChannel ch = new SimulatorChannel(Recording);
+            if (gated) ch = Gate = new GateChannel(ch);
+            return ch;
+        });
+        Action<Action> dispatch = a => a();
+        Connection = new ConnectionViewModel(Database, Log, f, () => new[] { "COM3", "COM4" });
+        Faults = new FaultsViewModel(Connection, Catalog, Saver, s => { Confirms.Add(s); return ConfirmAnswer; }, dispatch);
+        LogVm = new LogViewModel(Log, Saver, dispatch);
+    }
+
+    private void AddExchange(ushort req, ushort resp, byte[] q, byte[] a)
+    {
+        Recording.Add(new TrafficEntry(DateTimeOffset.UnixEpoch, TrafficDirection.Request, req, q, null));
+        Recording.Add(new TrafficEntry(DateTimeOffset.UnixEpoch, TrafficDirection.Response, resp, a, null));
+    }
+
+    private void AddModule(ushort req, ushort resp, params byte[] fault)
+    {
+        AddExchange(req, resp, new byte[] { 0x10, 0x03 }, new byte[] { 0x50, 0x03 });
+        AddExchange(req, resp, new byte[] { 0x19, 0x02, 0x09 }, new byte[] { 0x59, 0x02, 0xFF }.Concat(fault).ToArray());
+    }
+
+    private VehicleDatabase BuildTestDatabase()
+    {
+        var dir = Path.Combine(_temp, "vehicles", "test-car");
+        Directory.CreateDirectory(Path.Combine(dir, "modules"));
+        File.WriteAllText(Path.Combine(dir, "vehicle.json"), "{\"id\":\"test-car\",\"name\":\"Test car\",\"vinPatterns\":[\"^VF7\"]}");
+        File.WriteAllText(Path.Combine(dir, "modules", "01-bsi.json"),
+            "{\"id\":\"bsi\",\"name\":\"BSI\",\"protocol\":\"uds\",\"requestId\":\"752\",\"responseId\":\"652\",\"busSpeedKbps\":500,\"verified\":true,\"source\":\"test\",\"dtcs\":{}}");
+        File.WriteAllText(Path.Combine(dir, "modules", "02-abs.json"),
+            "{\"id\":\"abs\",\"name\":\"ABS\",\"protocol\":\"uds\",\"requestId\":\"6AD\",\"responseId\":\"68D\",\"busSpeedKbps\":500,\"verified\":false,\"source\":\"test\",\"dtcs\":{}}");
+        return VehicleDatabase.LoadFrom(_temp);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_temp)) Directory.Delete(_temp, true);
+    }
+}
