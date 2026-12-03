@@ -99,6 +99,25 @@ public class Elm327ChannelTests
     }
 
     [Fact]
+    public async Task SendCommand_InvalidatesHeaderAndTimeoutCache()
+    {
+        var (ch, s) = await Opened();
+        for (var i = 0; i < 6; i++) s.Reply("OK");
+        s.Reply("59 02 FF");
+        await ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None);
+
+        s.Reply("OK");
+        await ch.SendCommandAsync("ATFCSH 7E0", CancellationToken.None);
+
+        s.Writes.Clear();
+        for (var i = 0; i < 6; i++) s.Reply("OK");
+        s.Reply("59 02 FF");
+        await ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None);
+
+        Assert.Equal(new[] { "ATSH 752\r", "ATCRA 652\r", "ATFCSH 752\r", "ATFCSD 30 00 00\r", "ATFCSM1\r", "ATST FA\r", "190209\r" }, s.Writes);
+    }
+
+    [Fact]
     public async Task Send_HeaderSetupNotOk_ThrowsAdapterException()
     {
         var (ch, s) = await Opened();

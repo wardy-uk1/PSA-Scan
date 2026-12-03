@@ -69,6 +69,9 @@ public sealed class Elm327Channel : IDiagnosticChannel
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // A raw command may change the headers or timeout, so forget what we cached.
+            _lastRequestId = _lastResponseId = null;
+            _lastAtst = null;
             return await RunGuarded(() => ExchangeAsync(at, CommandTimeout, ct), ct).ConfigureAwait(false);
         }
         finally
