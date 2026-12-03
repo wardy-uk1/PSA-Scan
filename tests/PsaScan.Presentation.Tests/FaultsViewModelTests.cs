@@ -144,4 +144,40 @@ public class FaultsViewModelTests
         rig.Faults.SaveReportCommand.CanExecute(null).Should().BeFalse();
         rig.Faults.Modules.Select(m => m.StatusText).Should().AllBe("Waiting…");
     }
+
+    [Fact]
+    public async Task AdapterLostMidScan_SurfacesDisconnect_AndAllowsReconnect()
+    {
+        Rig? rig = null;
+        FlakyChannel? flaky = null;
+        rig = new Rig(factory: _ => flaky = new FlakyChannel(new PsaScan.Core.Transport.Simulator.SimulatorChannel(rig!.Recording)));
+        using var _ = rig;
+        await rig.Connection.ConnectCommand.ExecuteAsync(null);
+        flaky!.DisconnectAfter = 2;                       // VIN read + BSI session start, then unplugged
+
+        await rig.Faults.ScanAllCommand.ExecuteAsync(null);
+
+        rig.Faults.Status.Should().Be("Scan stopped – adapter disconnected");
+        rig.Connection.IsConnected.Should().BeFalse();
+        rig.Connection.Channel.Should().BeNull();
+        rig.Connection.Status.Should().Be("Adapter disconnected – reconnect");
+        rig.Connection.ConnectCommand.CanExecute(null).Should().BeTrue();
+        rig.Faults.ScanAllCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ScanCommands_DisabledWhileAnotherOperationRuns()
+    {
+        using var rig = await Connected();
+        rig.Faults.ScanAllCommand.CanExecute(null).Should().BeTrue();
+
+        // An adapter test is an operation on the connection: the scan commands must wait for it.
+        using (rig.Connection.BeginOperation())
+        {
+            rig.Faults.ScanAllCommand.CanExecute(null).Should().BeFalse();
+            rig.Faults.ClearAllCommand.CanExecute(null).Should().BeFalse();
+            rig.Faults.ClearSelectedCommand.CanExecute(null).Should().BeFalse();
+        }
+        rig.Faults.ScanAllCommand.CanExecute(null).Should().BeTrue();
+    }
 }

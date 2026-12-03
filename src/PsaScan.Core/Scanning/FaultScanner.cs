@@ -26,8 +26,8 @@ public class FaultScanner
         VehicleProfile v, IProgress<ModuleScanResult>? progress, CancellationToken ct) =>
         RunAllAsync(v, progress, ct, (m, c) => ScanOneAsync(m, clear: false, c));
 
-    public Task<ModuleScanResult> ClearAndRescanAsync(ModuleDefinition m, CancellationToken ct) =>
-        ScanOneAsync(m, clear: true, ct);
+    public async Task<ModuleScanResult> ClearAndRescanAsync(ModuleDefinition m, CancellationToken ct) =>
+        (await ScanOneAsync(m, clear: true, ct)).Result;
 
     public Task<IReadOnlyList<ModuleScanResult>> ClearAllAndRescanAsync(
         VehicleProfile v, IProgress<ModuleScanResult>? progress, CancellationToken ct) =>
@@ -35,29 +35,28 @@ public class FaultScanner
 
     private static async Task<IReadOnlyList<ModuleScanResult>> RunAllAsync(
         VehicleProfile v, IProgress<ModuleScanResult>? progress, CancellationToken ct,
-        Func<ModuleDefinition, CancellationToken, Task<ModuleScanResult>> one)
+        Func<ModuleDefinition, CancellationToken, Task<(ModuleScanResult Result, bool AdapterLost)>> one)
     {
         var results = new List<ModuleScanResult>();
         var disconnected = false;
         foreach (var module in v.Modules)
         {
             ct.ThrowIfCancellationRequested();
-            var result = disconnected
-                ? NotScanned(module)
-                : await one(module, ct);
-            if (result.Status == ModuleScanStatus.NotScanned && result.Message == DisconnectedMessage)
-                disconnected = true;
+            ModuleScanResult result;
+            if (disconnected) result = NotScanned(module);
+            else (result, disconnected) = await one(module, ct);
             results.Add(result);
             progress?.Report(result);
         }
         return results;
     }
 
-    private async Task<ModuleScanResult> ScanOneAsync(ModuleDefinition module, bool clear, CancellationToken ct)
+    /// <summary>Scans one module; <c>AdapterLost</c> is true when the adapter went away during it.</summary>
+    private async Task<(ModuleScanResult Result, bool AdapterLost)> ScanOneAsync(ModuleDefinition module, bool clear, CancellationToken ct)
     {
         if (module.BusSpeedKbps != SupportedBusSpeedKbps)
-            return new ModuleScanResult(module, ModuleScanStatus.Unsupported, ProtocolKind.Auto, Array.Empty<ScannedFault>(),
-                $"Bus speed {module.BusSpeedKbps} kbit/s not supported yet");
+            return (new ModuleScanResult(module, ModuleScanStatus.Unsupported, ProtocolKind.Auto, Array.Empty<ScannedFault>(),
+                $"Bus speed {module.BusSpeedKbps} kbit/s not supported yet"), false);
 
         var kind = ProtocolKind.Auto;
         try
@@ -71,20 +70,20 @@ public class FaultScanner
             }
             var dtcs = await protocol.ReadFaultsAsync(ct);
             var faults = dtcs.Select(d => new ScannedFault(d, _catalog.Describe(d, module))).ToList();
-            return new ModuleScanResult(module,
-                faults.Count > 0 ? ModuleScanStatus.FaultsFound : ModuleScanStatus.Ok, kind, faults, null);
+            return (new ModuleScanResult(module,
+                faults.Count > 0 ? ModuleScanStatus.FaultsFound : ModuleScanStatus.Ok, kind, faults, null), false);
         }
         catch (NoResponseException)
         {
-            return Failed(module, ModuleScanStatus.NoResponse, kind, "No response");
+            return (Failed(module, ModuleScanStatus.NoResponse, kind, "No response"), false);
         }
         catch (AdapterDisconnectedException)
         {
-            return NotScanned(module);
+            return (NotScanned(module), true);
         }
         catch (Exception e) when (e is NegativeResponseException or UnexpectedResponseException or AdapterException)
         {
-            return Failed(module, ModuleScanStatus.Error, kind, e.Message);
+            return (Failed(module, ModuleScanStatus.Error, kind, e.Message), false);
         }
     }
 

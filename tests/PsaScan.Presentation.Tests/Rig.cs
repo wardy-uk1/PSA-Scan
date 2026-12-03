@@ -64,6 +64,26 @@ public sealed class FlakyChannel : IDiagnosticChannel
     public ValueTask DisposeAsync() => _inner.DisposeAsync();
 }
 
+/// <summary>Byte-stream fake for an ELM327: answers the init sequence, NO DATA to everything, until <see cref="Unplug"/>.</summary>
+public sealed class FakeElmStream : IByteStream
+{
+    private int _reads;
+    public volatile bool Unplug;
+    public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
+    public void DiscardPendingInput() { }
+    public Task WriteAsync(string text, CancellationToken ct) =>
+        Unplug ? throw new AdapterDisconnectedException("The adapter was unplugged.") : Task.CompletedTask;
+    public Task<string> ReadUntilPromptAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        if (Unplug) throw new AdapterDisconnectedException("The adapter was unplugged.");
+        var n = _reads++;
+        return Task.FromResult(n == 0 ? "ELM327 v1.5\r" : n == 8 ? "ELM327 v1.5\r" : n < 8 ? "OK\r" : ReplyAfterInit(n));
+    }
+    // After init: 6 setup commands answer OK, then everything else answers NO DATA.
+    private static string ReplyAfterInit(int n) => n <= 14 ? "OK\r" : "NO DATA\r";
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
 /// <summary>Everything a view-model test needs, wired with a simulator recording.</summary>
 public sealed class Rig : IDisposable
 {

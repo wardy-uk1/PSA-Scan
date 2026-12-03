@@ -63,6 +63,13 @@ public partial class ConnectionViewModel : ObservableObject
 
     partial void OnIsTestingChanged(bool value) => RunReliabilityTestCommand.NotifyCanExecuteChanged();
 
+    /// <summary>Call when the adapter was lost mid-operation: drops the connection so the user can reconnect.</summary>
+    public async Task MarkAdapterLostAsync()
+    {
+        await CloseConnectionAsync();
+        Status = "Adapter disconnected – reconnect";
+    }
+
     /// <summary>True while a scan, clear or adapter test is using the connection.</summary>
     public bool IsOperationRunning => _operations.Count > 0;
 
@@ -85,6 +92,7 @@ public partial class ConnectionViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOperationRunning));
         OnPropertyChanged(nameof(CanSelectVehicle));
         DisconnectCommand.NotifyCanExecuteChanged();
+        RunReliabilityTestCommand.NotifyCanExecuteChanged();
     }
 
     public sealed class OperationScope : IDisposable
@@ -175,10 +183,10 @@ public partial class ConnectionViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRunReliabilityTest))]
     private async Task RunReliabilityTestAsync()
     {
+        if (RawChannel is not Elm327Channel elm) return;
         OperationScope? scope = null;
         try
         {
-            if (RawChannel is not Elm327Channel elm) return;
             scope = BeginOperation();
             IsTesting = true;
             Status = "Testing adapter…";
@@ -200,9 +208,10 @@ public partial class ConnectionViewModel : ObservableObject
             IsTesting = false;
             scope?.Dispose();
         }
+        if (!elm.IsOpen && ReferenceEquals(RawChannel, elm)) await MarkAdapterLostAsync();
     }
 
-    private bool CanRunReliabilityTest() => IsConnected && RawChannel is Elm327Channel && !IsTesting;
+    private bool CanRunReliabilityTest() => IsConnected && RawChannel is Elm327Channel && !IsTesting && !IsOperationRunning;
 
     /// <summary>Cancels any running operation, waits for it to finish, then drops and disposes the connection.</summary>
     public async Task CloseConnectionAsync()

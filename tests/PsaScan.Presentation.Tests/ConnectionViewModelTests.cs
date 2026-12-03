@@ -102,4 +102,46 @@ public class ConnectionViewModelTests
         vm.SelectedVehicle.Should().BeNull();
         vm.Status.Should().Contain("pick it from the list");
     }
+
+    private static Rig ElmRig(FakeElmStream stream, out Func<PsaScan.Core.Transport.Elm327.Elm327Channel?> made)
+    {
+        PsaScan.Core.Transport.Elm327.Elm327Channel? elm = null;
+        made = () => elm;
+        return new Rig(factory: _ => elm = new PsaScan.Core.Transport.Elm327.Elm327Channel(stream, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public async Task ReliabilityTest_AdapterLost_SurfacesDisconnect()
+    {
+        var stream = new FakeElmStream();
+        using var rig = ElmRig(stream, out _);
+        await rig.Connection.ConnectCommand.ExecuteAsync(null);
+        rig.Connection.IsConnected.Should().BeTrue();
+        rig.Connection.RunReliabilityTestCommand.CanExecute(null).Should().BeTrue();
+
+        stream.Unplug = true;
+        await rig.Connection.RunReliabilityTestCommand.ExecuteAsync(null);
+
+        rig.Connection.IsConnected.Should().BeFalse();
+        rig.Connection.Status.Should().Be("Adapter disconnected – reconnect");
+        rig.Connection.ConnectCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ReliabilityTest_DisabledWhileAnotherOperationRuns()
+    {
+        var stream = new FakeElmStream();
+        using var rig = ElmRig(stream, out _);
+        await rig.Connection.ConnectCommand.ExecuteAsync(null);
+        rig.Connection.RunReliabilityTestCommand.CanExecute(null).Should().BeTrue();
+
+        var changed = 0;
+        rig.Connection.RunReliabilityTestCommand.CanExecuteChanged += (_, _) => changed++;
+        using (rig.Connection.BeginOperation())
+        {
+            rig.Connection.RunReliabilityTestCommand.CanExecute(null).Should().BeFalse();
+        }
+        rig.Connection.RunReliabilityTestCommand.CanExecute(null).Should().BeTrue();
+        changed.Should().BeGreaterThanOrEqualTo(2);
+    }
 }

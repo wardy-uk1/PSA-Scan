@@ -75,7 +75,8 @@ public partial class FaultsViewModel : ObservableObject
         CancelCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanScan() => !IsBusy && _connection.IsConnected && _connection.Channel is not null && _connection.SelectedVehicle is not null;
+    private bool CanScan() => !IsBusy && !_connection.IsOperationRunning && _connection.IsConnected
+        && _connection.Channel is not null && _connection.SelectedVehicle is not null;
     private bool CanSave() => !IsBusy && _results.Count > 0;
 
     /// <summary>One scanner per connection so its protocol cache lives as long as the connection.</summary>
@@ -100,6 +101,7 @@ public partial class FaultsViewModel : ObservableObject
     private async Task RunAsync(Func<FaultScanner, VehicleProfile, IProgress<ModuleScanResult>, CancellationToken, Task> work, string doneText)
     {
         ConnectionViewModel.OperationScope? scope = null;
+        var raw = _connection.RawChannel;
         try
         {
             var vehicle = _connection.SelectedVehicle ?? throw new InvalidOperationException("No car is selected.");
@@ -134,6 +136,12 @@ public partial class FaultsViewModel : ObservableObject
             _scope = null;
             IsBusy = false;
             scope?.Dispose();
+        }
+
+        if (raw is { IsOpen: false } && ReferenceEquals(_connection.RawChannel, raw))
+        {
+            await _connection.MarkAdapterLostAsync();
+            Status = "Scan stopped – adapter disconnected";
         }
     }
 
