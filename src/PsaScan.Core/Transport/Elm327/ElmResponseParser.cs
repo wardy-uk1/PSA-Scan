@@ -54,6 +54,10 @@ public static class ElmResponseParser
 
         if (lines.Count == 0) return new ElmError("Unreadable reply: (empty)");
 
+        // A "response pending" line can arrive in the same read as the real answer; drop it then.
+        var answerLines = lines.Where(l => !IsPendingLine(l)).ToList();
+        if (answerLines.Count > 0 && answerLines.Count < lines.Count) lines = answerLines;
+
         // ATCAF1 + ATH0 multi-frame: a length line, then "0: ..", "1: .." lines.
         int? declaredLength = null;
         var dataLines = lines;
@@ -92,8 +96,18 @@ public static class ElmResponseParser
             return new ElmError($"Unreadable reply: {Shorten(raw)}");
 
         var bytes = Convert.FromHexString(s);
-        if (declaredLength is int n && n < bytes.Length) bytes = bytes[..n];
+        if (declaredLength is int n)
+        {
+            if (bytes.Length < n) return new ElmError($"Incomplete multi-frame reply: got {bytes.Length} of {n} bytes");
+            if (n < bytes.Length) bytes = bytes[..n];
+        }
         return new ElmData(bytes);
+    }
+
+    private static bool IsPendingLine(string line)
+    {
+        var h = line.Replace(" ", "");
+        return h.Length == 6 && h.StartsWith("7F") && h.EndsWith("78") && h.All(Uri.IsHexDigit);
     }
 
     private static string Shorten(string? raw)
