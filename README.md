@@ -23,7 +23,9 @@ Coding, adaptations and other write features do not exist yet.
 - ELM327 over Wi-Fi.
 - J2534 pass-through adapters are planned, but not supported yet.
 
-Many cheap ELM327 clones are unreliable. They are fine for reading faults, but see the safety notes below.
+Many cheap ELM327 clones are unreliable. Reading faults and the VIN works even on clones that reject the custom flow-control commands (PSA Scan then uses the adapter's default flow control), but such adapters fail the built-in adapter test, so write features stay locked on them. See the safety notes below.
+
+USB and Bluetooth adapters connect at 38400 baud by default; pick 115200 under **Speed (baud)** on the Vehicle page if yours does not answer.
 
 ## Getting started
 
@@ -32,7 +34,7 @@ Many cheap ELM327 clones are unreliable. They are fine for reading faults, but s
    - build it yourself on Windows with .NET 8:
      `dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish`
 2. Run `PsaScan.exe`. Keep the `data` folder next to it, because the program reads its vehicle information from there.
-3. On the connection screen choose **Simulator** to try it without a car, or pick your adapter and connect.
+3. On the **Vehicle** page, in the **Adapter type** list, choose **Simulator** to try it without a car, or pick your adapter and click **Connect**.
 
 ## Safety notes
 

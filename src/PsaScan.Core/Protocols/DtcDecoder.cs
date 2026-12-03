@@ -29,7 +29,7 @@ public static class DtcDecoder
         return list;
     }
 
-    /// <summary>KWP 18 response: 57 count, then 3-byte records (hi lo status).
+    /// <summary>KWP 17 FF 00 request, 57 response: 57 count, then 3-byte records (hi lo status).
     /// ASSUMPTION: current = status bit 0x40; to be confirmed against a real capture (Task 12).</summary>
     public static IReadOnlyList<Dtc> DecodeKwp(byte[] response)
     {
