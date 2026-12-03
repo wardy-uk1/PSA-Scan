@@ -7,6 +7,10 @@ namespace PsaScan.Core.Transport;
 public interface IByteStream : IAsyncDisposable
 {
     Task OpenAsync(CancellationToken ct);
+
+    /// <summary>Throws away anything received but not yet read (e.g. a late reply to an abandoned request).</summary>
+    void DiscardPendingInput();
+
     Task WriteAsync(string text, CancellationToken ct);
 
     /// <summary>
@@ -34,36 +38,6 @@ internal static class StreamHelper
         }
     }
 
-    public static async Task<string> ReadUntilPromptAsync(Stream stream, TimeSpan timeout, CancellationToken ct)
-    {
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(timeout);
-        var sb = new StringBuilder();
-        var buffer = new byte[256];
-        try
-        {
-            while (true)
-            {
-                var n = await stream.ReadAsync(buffer, timeoutCts.Token).ConfigureAwait(false);
-                if (n == 0) throw new AdapterDisconnectedException("The adapter closed the connection.");
-                for (var i = 0; i < n; i++)
-                {
-                    var c = (char)buffer[i];
-                    if (c == '>') return sb.ToString();
-                    sb.Append(c);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw new TimeoutException("The adapter did not answer in time.");
-        }
-        catch (Exception ex) when (IsDisconnect(ex))
-        {
-            throw new AdapterDisconnectedException("The adapter connection was lost.", ex);
-        }
-    }
-
-    private static bool IsDisconnect(Exception ex) =>
+    internal static bool IsDisconnect(Exception ex) =>
         ex is IOException or ObjectDisposedException or SocketException or InvalidOperationException or UnauthorizedAccessException;
 }

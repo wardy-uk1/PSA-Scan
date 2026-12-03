@@ -9,6 +9,7 @@ public sealed class TcpByteStream : IByteStream
     private readonly int _port;
     private readonly TcpClient _client = new();
     private NetworkStream? _stream;
+    private StreamPump? _pump;
 
     public TcpByteStream(string host, int port = 35000)
     {
@@ -22,6 +23,7 @@ public sealed class TcpByteStream : IByteStream
         {
             await _client.ConnectAsync(_host, _port, ct).ConfigureAwait(false);
             _stream = _client.GetStream();
+            _pump = new StreamPump(_stream);
         }
         catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException)
         {
@@ -33,12 +35,14 @@ public sealed class TcpByteStream : IByteStream
 
     public Task WriteAsync(string text, CancellationToken ct) => StreamHelper.WriteAsync(Stream, text, ct);
 
-    public Task<string> ReadUntilPromptAsync(TimeSpan timeout, CancellationToken ct) =>
-        StreamHelper.ReadUntilPromptAsync(Stream, timeout, ct);
+    public void DiscardPendingInput() => _pump?.Discard();
 
-    public ValueTask DisposeAsync()
+    public Task<string> ReadUntilPromptAsync(TimeSpan timeout, CancellationToken ct) =>
+        (_pump ?? throw new InvalidOperationException("The connection is not open.")).ReadUntilPromptAsync(timeout, ct);
+
+    public async ValueTask DisposeAsync()
     {
+        if (_pump is not null) await _pump.DisposeAsync().ConfigureAwait(false);
         _client.Dispose();
-        return ValueTask.CompletedTask;
     }
 }

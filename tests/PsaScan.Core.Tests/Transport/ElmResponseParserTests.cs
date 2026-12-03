@@ -18,6 +18,17 @@ public class ElmResponseParserTests
         Assert.Equal(Convert.FromHexString(expectedHex.Replace(" ", "")), reply.Payload);
     }
 
+    [Theory]
+    [InlineData("7F 14 78\r54\r", "54")]
+    [InlineData("7F 14 78\r", "7F 14 78")]
+    [InlineData("7F 14 78\r7F 14 78\r", "7F 14 78")]
+    [InlineData("59 02 FF\r59 02 AA 01\r", "59 02 AA 01")]
+    public void Parse_SeparateLines_AreSeparateMessages(string raw, string expectedHex)
+    {
+        var reply = Assert.IsType<ElmData>(ElmResponseParser.Parse(raw));
+        Assert.Equal(Convert.FromHexString(expectedHex.Replace(" ", "")), reply.Payload);
+    }
+
     [Fact]
     public void Parse_MultiFrame_TruncatesToLength()
     {

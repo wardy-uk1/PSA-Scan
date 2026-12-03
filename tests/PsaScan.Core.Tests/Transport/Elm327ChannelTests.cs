@@ -183,6 +183,48 @@ public class Elm327ChannelTests
     }
 
     [Fact]
+    public async Task Send_AfterTimeout_LateReplyIsDiscarded_NextRequestGetsItsOwnReply()
+    {
+        var (ch, s) = await Opened();
+        for (var i = 0; i < 6; i++) s.Reply("OK");
+        s.Throw(new TimeoutException());                 // request A times out
+        await Assert.ThrowsAsync<NoResponseException>(() => ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None));
+
+        s.Reply("59 02 AA\r");                           // A's late reply arrives (resync swallows it)
+        s.Reply("OK").Reply("OK").Reply("OK").Reply("OK").Reply("OK");   // new module headers; ATST unchanged
+        s.Reply("59 02 BB\r");                           // B's reply
+        var resp = await ch.SendAsync(0x6A8, 0x688, Req, T, CancellationToken.None);
+
+        Assert.Equal(new byte[] { 0x59, 0x02, 0xBB }, resp);
+    }
+
+    [Fact]
+    public async Task Send_AfterCancel_NextSendResyncs()
+    {
+        var (ch, s) = await Opened();
+        for (var i = 0; i < 6; i++) s.Reply("OK");
+        s.Throw(new OperationCanceledException());       // cancelled while waiting for A's reply
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None));
+        var before = s.DiscardCount;
+        s.Reply("59 02 AA\r");                           // late reply, swallowed by resync
+        s.Reply("59 02 CC\r");
+        var resp = await ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None);
+        Assert.Equal(new byte[] { 0x59, 0x02, 0xCC }, resp);
+        Assert.True(s.DiscardCount > before);
+    }
+
+    [Fact]
+    public async Task Send_DiscardsPendingInputBeforeEveryWrite()
+    {
+        var (ch, s) = await Opened();
+        for (var i = 0; i < 6; i++) s.Reply("OK");
+        s.Reply("59 02 FF\r");
+        var before = s.DiscardCount;
+        await ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None);
+        Assert.Equal(7, s.DiscardCount - before);   // 5 header cmds + ATST + request
+    }
+
+    [Fact]
     public async Task SendCommand_ReturnsTrimmedReply()
     {
         var (ch, s) = await Opened();

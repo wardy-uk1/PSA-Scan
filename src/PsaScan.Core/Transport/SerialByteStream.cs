@@ -6,6 +6,7 @@ namespace PsaScan.Core.Transport;
 public sealed class SerialByteStream : IByteStream
 {
     private readonly SerialPort _port;
+    private StreamPump? _pump;
 
     public SerialByteStream(string portName, int baud = 38400)
     {
@@ -17,6 +18,7 @@ public sealed class SerialByteStream : IByteStream
         try
         {
             _port.Open();
+            _pump = new StreamPump(_port.BaseStream);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -27,12 +29,14 @@ public sealed class SerialByteStream : IByteStream
 
     public Task WriteAsync(string text, CancellationToken ct) => StreamHelper.WriteAsync(_port.BaseStream, text, ct);
 
-    public Task<string> ReadUntilPromptAsync(TimeSpan timeout, CancellationToken ct) =>
-        StreamHelper.ReadUntilPromptAsync(_port.BaseStream, timeout, ct);
+    public void DiscardPendingInput() => _pump?.Discard();
 
-    public ValueTask DisposeAsync()
+    public Task<string> ReadUntilPromptAsync(TimeSpan timeout, CancellationToken ct) =>
+        (_pump ?? throw new InvalidOperationException("The port is not open.")).ReadUntilPromptAsync(timeout, ct);
+
+    public async ValueTask DisposeAsync()
     {
+        if (_pump is not null) await _pump.DisposeAsync().ConfigureAwait(false);
         _port.Dispose();
-        return ValueTask.CompletedTask;
     }
 }

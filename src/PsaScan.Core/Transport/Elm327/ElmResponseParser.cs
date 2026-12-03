@@ -63,6 +63,23 @@ public static class ElmResponseParser
             dataLines = lines.GetRange(1, lines.Count - 1);
         }
 
+        // R6: several plain lines are separate CAN messages, not one payload.
+        if (!lines.Any(l => IndexedLine.IsMatch(l)) && lines.Count > 1)
+        {
+            byte[]? chosen = null;
+            byte[]? pending = null;
+            foreach (var line in lines)
+            {
+                var h = line.Replace(" ", "");
+                if (h.Length == 0 || h.Length % 2 != 0 || !h.All(Uri.IsHexDigit))
+                    return new ElmError($"Unreadable reply: {Shorten(raw)}");
+                var b = Convert.FromHexString(h);
+                if (b.Length == 3 && b[0] == 0x7F && b[2] == 0x78) pending = b;
+                else chosen = b;
+            }
+            return new ElmData(chosen ?? pending!);
+        }
+
         var hex = new StringBuilder();
         foreach (var line in dataLines)
         {

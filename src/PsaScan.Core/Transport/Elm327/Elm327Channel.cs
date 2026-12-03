@@ -8,6 +8,7 @@ public sealed class Elm327Channel : IDiagnosticChannel
     private static readonly string[] InitCommands = { "ATE0", "ATL0", "ATS1", "ATH0", "ATCAF1", "ATSP6", "ATAT1" };
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan PendingLimit = TimeSpan.FromMilliseconds(5000);
+    private static readonly TimeSpan ResyncWait = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan ReadMargin = TimeSpan.FromMilliseconds(500);
 
     private readonly IByteStream _stream;
@@ -16,6 +17,7 @@ public sealed class Elm327Channel : IDiagnosticChannel
     private ushort? _lastRequestId;
     private ushort? _lastResponseId;
     private string? _lastAtst;
+    private bool _needsResync;
 
     /// <param name="stream">The link to the adapter.</param>
     /// <param name="resetDelay">How long to wait after ATZ (default 1500 ms); tests pass zero.</param>
@@ -36,7 +38,7 @@ public sealed class Elm327Channel : IDiagnosticChannel
         {
             await _stream.OpenAsync(ct).ConfigureAwait(false);
 
-            await _stream.WriteAsync("ATZ\r", ct).ConfigureAwait(false);
+            await WriteAsync("ATZ\r", ct).ConfigureAwait(false);
             if (_resetDelay > TimeSpan.Zero) await Task.Delay(_resetDelay, ct).ConfigureAwait(false);
             var banner = await ReadAsync("ATZ", CommandTimeout, ct).ConfigureAwait(false);
             if (banner.Length == 0) throw new AdapterException("The adapter gave no reply to ATZ.");
@@ -67,7 +69,7 @@ public sealed class Elm327Channel : IDiagnosticChannel
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await RunGuarded(() => ExchangeAsync(at, CommandTimeout, ct)).ConfigureAwait(false);
+            return await RunGuarded(() => ExchangeAsync(at, CommandTimeout, ct), ct).ConfigureAwait(false);
         }
         finally
         {
@@ -81,7 +83,7 @@ public sealed class Elm327Channel : IDiagnosticChannel
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await RunGuarded(() => SendCoreAsync(requestId, responseId, request, timeout, ct)).ConfigureAwait(false);
+            return await RunGuarded(() => SendCoreAsync(requestId, responseId, request, timeout, ct), ct).ConfigureAwait(false);
         }
         finally
         {
@@ -109,7 +111,7 @@ public sealed class Elm327Channel : IDiagnosticChannel
             _lastAtst = atst;
         }
 
-        await _stream.WriteAsync(Convert.ToHexString(request) + "\r", ct).ConfigureAwait(false);
+        await WriteAsync(Convert.ToHexString(request) + "\r", ct).ConfigureAwait(false);
         var reply = await ReadReplyAsync(timeout + ReadMargin, ct).ConfigureAwait(false);
 
         var clock = Stopwatch.StartNew();
@@ -143,6 +145,30 @@ public sealed class Elm327Channel : IDiagnosticChannel
         };
     }
 
+    private Task WriteAsync(string text, CancellationToken ct)
+    {
+        _stream.DiscardPendingInput();
+        return _stream.WriteAsync(text, ct);
+    }
+
+    /// <summary>
+    /// After a timeout or cancellation a late reply (and its prompt) may still arrive. Wait briefly for it and
+    /// throw it away. A bare CR is NOT sent: an ELM repeats the previous command on a bare CR.
+    /// </summary>
+    private async Task ResyncAsync(CancellationToken ct)
+    {
+        _stream.DiscardPendingInput();
+        try
+        {
+            await _stream.ReadUntilPromptAsync(ResyncWait, ct).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+        }
+        _stream.DiscardPendingInput();
+        _needsResync = false;
+    }
+
     private async Task SetupAsync(string command, CancellationToken ct)
     {
         var reply = await ExchangeAsync(command, CommandTimeout, ct).ConfigureAwait(false);
@@ -152,7 +178,7 @@ public sealed class Elm327Channel : IDiagnosticChannel
 
     private async Task<string> ExchangeAsync(string command, TimeSpan timeout, CancellationToken ct)
     {
-        await _stream.WriteAsync(command + "\r", ct).ConfigureAwait(false);
+        await WriteAsync(command + "\r", ct).ConfigureAwait(false);
         return await ReadAsync(command, timeout, ct).ConfigureAwait(false);
     }
 
@@ -168,15 +194,21 @@ public sealed class Elm327Channel : IDiagnosticChannel
         }
     }
 
-    private async Task<T> RunGuarded<T>(Func<Task<T>> action)
+    private async Task<T> RunGuarded<T>(Func<Task<T>> action, CancellationToken ct)
     {
         try
         {
+            if (_needsResync) await ResyncAsync(ct).ConfigureAwait(false);
             return await action().ConfigureAwait(false);
         }
         catch (AdapterDisconnectedException)
         {
             IsOpen = false;
+            throw;
+        }
+        catch (Exception ex) when (ex is NoResponseException or OperationCanceledException)
+        {
+            _needsResync = true;
             throw;
         }
     }

@@ -24,6 +24,9 @@ public sealed class ScriptedByteStream : IByteStream
         return this;
     }
 
+    public int DiscardCount { get; private set; }
+    public void DiscardPendingInput() => DiscardCount++;
+
     public Task OpenAsync(CancellationToken ct) { Opened = true; return Task.CompletedTask; }
 
     public Task WriteAsync(string text, CancellationToken ct)
