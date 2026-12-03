@@ -54,6 +54,8 @@ public class DtcDecoderTests
     [InlineData(new byte[] { 0x59, 0x02 })]
     [InlineData(new byte[] { 0x59, 0x02, 0xFF, 0x01, 0x23, 0x00 })]
     [InlineData(new byte[0])]
+    [InlineData(new byte[] { 0x7F, 0x19, 0x11 })]
+    [InlineData(new byte[] { 0x59, 0x01, 0xFF })]
     public void DecodeUds_Malformed_Throws(byte[] data)
     {
         var ex = Assert.Throws<UnexpectedResponseException>(() => DtcDecoder.DecodeUds(data));
@@ -80,6 +82,8 @@ public class DtcDecoderTests
     [InlineData(new byte[] { 0x57 })]
     [InlineData(new byte[] { 0x57, 0x01, 0x01, 0x23 })]
     [InlineData(new byte[] { 0x57, 0x02, 0x01, 0x23, 0x60 })]
+    [InlineData(new byte[] { 0x7F, 0x17, 0x11 })]
+    [InlineData(new byte[] { 0x50, 0x00 })]
     public void DecodeKwp_Malformed_Throws(byte[] data)
     {
         var ex = Assert.Throws<UnexpectedResponseException>(() => DtcDecoder.DecodeKwp(data));
