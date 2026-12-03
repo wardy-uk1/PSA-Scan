@@ -189,7 +189,7 @@ Alan chose: **faults + live data, plus a few extras.**
    cars.
 7. **v2:** J2534 (32-bit helper, built to spec, confirmed once a device is available), more
    service functions and coding options.
-9. **Docs tab — ServiceBook integration (added 2026-12-03, Alan's choices):** a "Docs"
+8. **Docs tab — ServiceBook integration (added 2026-12-03, Alan's choices):** a "Docs"
    page in the sidebar showing Citroen ServiceBook (wardy-uk1/Citroen-ServiceBook)
    documentation. ServiceBook stays its own project; its Android app carries on
    standalone; the Windows docs experience lives in PSA Scan. Features (all chosen):
@@ -202,7 +202,7 @@ Alan chose: **faults + live data, plus a few extras.**
    same approach ServiceBook already chose). Our own data (e.g. fault code → doc page
    links) may live in PSA Scan's database with a `source`, like everything else.
    Its own plan, after this one; shares ServiceBook's document renderer where practical.
-8. **Actuator tests (added 2026-12-03 at Alan's request):** run a component on command
+9. **Actuator tests (added 2026-12-03 at Alan's request):** run a component on command
    (e.g. radiator fan, relays, injectors, wipers, lights) to check it works. Uses UDS
    0x2F / 0x31 or KWP 0x30, so it is a write-class feature: same safety rules as coding
    (WriteGate, confirmation, preconditions such as engine off / speed 0, automatic stop
