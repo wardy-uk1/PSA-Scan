@@ -40,4 +40,36 @@ public class LogAndShellViewModelTests
         }
         shell.NavItems.Where(n => n.IsEnabled).Should().HaveCount(4);
     }
+
+    private sealed class OddSaver : IFileSaver
+    {
+        public bool Throw;
+        public Task<bool> SaveTextAsync(string suggestedFileName, string content) =>
+            Throw ? throw new IOException("disk full") : Task.FromResult(false);
+    }
+
+    [Fact]
+    public async Task LogSave_Failure_ShowsStatus()
+    {
+        var saver = new OddSaver { Throw = true };
+        using var vm = new LogViewModel(new TrafficLog(), saver, a => a());
+        await vm.SaveCommand.ExecuteAsync(null);
+        vm.Status.Should().Be("Could not save the log: disk full");
+    }
+
+    [Fact]
+    public async Task LogSave_Declined_ShowsNotSaved()
+    {
+        using var vm = new LogViewModel(new TrafficLog(), new OddSaver(), a => a());
+        await vm.SaveCommand.ExecuteAsync(null);
+        vm.Status.Should().Be("Log not saved");
+    }
+
+    [Fact]
+    public async Task LogSave_Success_ShowsSaved()
+    {
+        using var rig = new Rig();
+        await rig.LogVm.SaveCommand.ExecuteAsync(null);
+        rig.LogVm.Status.Should().Be("Log saved");
+    }
 }

@@ -20,7 +20,7 @@ public partial class FaultsViewModel : ObservableObject
     private readonly Func<string, bool> _confirm;
     private readonly Action<Action> _dispatch;
     private readonly Dictionary<string, ModuleScanResult> _results = new();
-    private CancellationTokenSource? _cts;
+    private ConnectionViewModel.OperationScope? _scope;
     private FaultScanner? _scanner;
     private IDiagnosticChannel? _scannerChannel;
 
@@ -90,13 +90,6 @@ public partial class FaultsViewModel : ObservableObject
         return _scanner;
     }
 
-    private void Apply(ModuleScanResult r) => _dispatch(() =>
-    {
-        _results[r.Module.Id] = r;
-        Modules.FirstOrDefault(m => m.Module.Id == r.Module.Id)?.Update(r);
-        SaveReportCommand.NotifyCanExecuteChanged();
-    });
-
     private sealed class DispatchProgress : IProgress<ModuleScanResult>
     {
         private readonly Action<ModuleScanResult> _apply;
@@ -106,13 +99,25 @@ public partial class FaultsViewModel : ObservableObject
 
     private async Task RunAsync(Func<FaultScanner, VehicleProfile, IProgress<ModuleScanResult>, CancellationToken, Task> work, string doneText)
     {
-        var vehicle = _connection.SelectedVehicle!;
-        var scanner = Scanner();
-        IsBusy = true;
-        using var cts = _cts = new CancellationTokenSource();
+        ConnectionViewModel.OperationScope? scope = null;
         try
         {
-            await work(scanner, vehicle, new DispatchProgress(Apply), cts.Token);
+            var vehicle = _connection.SelectedVehicle ?? throw new InvalidOperationException("No car is selected.");
+            var channel = _connection.Channel ?? throw new InvalidOperationException("Not connected.");
+            var scanner = Scanner();
+            scope = _scope = _connection.BeginOperation();
+            IsBusy = true;
+
+            // Results from a connection or car that is no longer current are dropped.
+            void Apply(ModuleScanResult r) => _dispatch(() =>
+            {
+                if (!ReferenceEquals(_connection.Channel, channel) || !ReferenceEquals(_connection.SelectedVehicle, vehicle)) return;
+                _results[r.Module.Id] = r;
+                Modules.FirstOrDefault(m => m.Module.Id == r.Module.Id)?.Update(r);
+                SaveReportCommand.NotifyCanExecuteChanged();
+            });
+
+            await work(scanner, vehicle, new DispatchProgress(Apply), scope.Token);
             var withFaults = _results.Values.Count(r => r.Faults.Count > 0);
             Status = $"{doneText} – {withFaults} module(s) with faults";
         }
@@ -126,8 +131,9 @@ public partial class FaultsViewModel : ObservableObject
         }
         finally
         {
-            _cts = null;
+            _scope = null;
             IsBusy = false;
+            scope?.Dispose();
         }
     }
 
@@ -201,5 +207,5 @@ public partial class FaultsViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(IsBusy))]
-    private void Cancel() => _cts?.Cancel();
+    private void Cancel() => _scope?.Cancel();
 }

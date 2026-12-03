@@ -1,11 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PsaScan.Core.Logging;
 
 namespace PsaScan.Presentation;
 
-public partial class LogViewModel : IDisposable
+public partial class LogViewModel : ObservableObject, IDisposable
 {
     private readonly TrafficLog _log;
     private readonly IFileSaver _saver;
@@ -28,11 +29,21 @@ public partial class LogViewModel : IDisposable
         if (!_disposed) Entries.Add(entry);
     });
 
+    [ObservableProperty] private string status = "";
+
     [RelayCommand]
-    private Task SaveAsync() =>
-        _saver.SaveTextAsync(
-            $"psa-scan-log-{DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)}.json",
-            _log.ToJson());
+    private async Task SaveAsync()
+    {
+        try
+        {
+            var name = $"psa-scan-log-{DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)}.json";
+            Status = await _saver.SaveTextAsync(name, _log.ToJson()) ? "Log saved" : "Log not saved";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Could not save the log: {ex.Message}";
+        }
+    }
 
     public void Dispose()
     {

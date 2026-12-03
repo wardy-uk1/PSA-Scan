@@ -111,4 +111,37 @@ public class FaultsViewModelTests
         saved.Name.Should().MatchRegex(@"^psa-scan-report-\d{8}-\d{4}\.txt$");
         saved.Content.Should().Contain("VIN: " + Rig.Vin).And.Contain("BSI").And.Contain("1 fault(s)");
     }
+
+    [Fact]
+    public async Task Disconnect_DisabledMidScan()
+    {
+        using var rig = await Connected(gated: true);
+        rig.Gate!.Hold = true;
+        var running = rig.Faults.ScanAllCommand.ExecuteAsync(null);
+
+        rig.Connection.DisconnectCommand.CanExecute(null).Should().BeFalse();
+        rig.Connection.CanSelectVehicle.Should().BeFalse();
+
+        rig.Faults.CancelCommand.Execute(null);
+        await running;
+        rig.Connection.DisconnectCommand.CanExecute(null).Should().BeTrue();
+        rig.Connection.CanSelectVehicle.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CloseMidScan_CancelsScan_AndLeavesNoStaleResults()
+    {
+        using var rig = await Connected(gated: true);
+        rig.Gate!.Hold = true;
+        var running = rig.Faults.ScanAllCommand.ExecuteAsync(null);
+
+        await rig.Connection.CloseConnectionAsync();
+        await running;
+
+        rig.Faults.Status.Should().Be("Cancelled");
+        rig.Faults.IsBusy.Should().BeFalse();
+        rig.Connection.IsConnected.Should().BeFalse();
+        rig.Faults.SaveReportCommand.CanExecute(null).Should().BeFalse();
+        rig.Faults.Modules.Select(m => m.StatusText).Should().AllBe("Waiting…");
+    }
 }

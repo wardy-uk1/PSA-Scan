@@ -63,64 +63,121 @@ public partial class ConnectionViewModel : ObservableObject
 
     partial void OnIsTestingChanged(bool value) => RunReliabilityTestCommand.NotifyCanExecuteChanged();
 
+    /// <summary>True while a scan, clear or adapter test is using the connection.</summary>
+    public bool IsOperationRunning => _operations.Count > 0;
+
+    /// <summary>Bind the vehicle picker to this: the car cannot be changed mid-operation.</summary>
+    public bool CanSelectVehicle => !IsOperationRunning;
+
+    private readonly List<OperationScope> _operations = new();
+
+    /// <summary>Marks an operation as running. Dispose the scope when it has finished; closing the connection cancels it and waits for that.</summary>
+    public OperationScope BeginOperation()
+    {
+        var scope = new OperationScope(this);
+        _operations.Add(scope);
+        OperationsChanged();
+        return scope;
+    }
+
+    private void OperationsChanged()
+    {
+        OnPropertyChanged(nameof(IsOperationRunning));
+        OnPropertyChanged(nameof(CanSelectVehicle));
+        DisconnectCommand.NotifyCanExecuteChanged();
+    }
+
+    public sealed class OperationScope : IDisposable
+    {
+        private readonly ConnectionViewModel _owner;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal OperationScope(ConnectionViewModel owner) => _owner = owner;
+
+        public CancellationToken Token => _cts.Token;
+        public void Cancel() => _cts.Cancel();
+        internal Task Completion => _done.Task;
+
+        public void Dispose()
+        {
+            if (_done.Task.IsCompleted) return;
+            _owner._operations.Remove(this);
+            _owner.OperationsChanged();
+            _done.TrySetResult();
+            _cts.Dispose();
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanConnect))]
     private async Task ConnectAsync()
     {
-        await CloseAsync();
+        await CloseConnectionAsync();
         Status = "Connecting…";
         var settings = new ConnectionSettings(AdapterKind, PortName, Host, Port);
         IDiagnosticChannel? raw = null;
         LoggingChannel? logged = null;
-        string? foundVin = null;
+        var adopted = false;
         try
         {
             raw = _factory(settings);
             logged = new LoggingChannel(raw, _log);
             await logged.OpenAsync(CancellationToken.None);
-            foundVin = await VinReader.ReadAsync(logged, CancellationToken.None);
+            var foundVin = await VinReader.ReadAsync(logged, CancellationToken.None);
+            var match = foundVin is null ? null : _database.MatchVin(foundVin).FirstOrDefault();
+
+            RawChannel = raw;
+            Channel = logged;
+            adopted = true;
+            ReliabilityReport = null;
+            Vin = foundVin;
+            if (match is not null) SelectedVehicle = match;
+            IsConnected = true;
+            Status = foundVin is null
+                ? $"Connected – {raw.Description} (VIN not read – pick the car from the list)"
+                : SelectedVehicle is null
+                    ? $"Connected – {raw.Description} (car not recognised – pick it from the list)"
+                    : $"Connected – {raw.Description}";
+            OnPropertyChanged(nameof(Channel));
         }
         catch (Exception ex)
         {
-            Status = $"Could not connect: {ex.Message}";
-            if (logged is not null) await SafeDisposeAsync(logged);
+            if (adopted) await CloseConnectionAsync();
+            else if (logged is not null) await SafeDisposeAsync(logged);
             else if (raw is not null) await SafeDisposeAsync(raw);
-            return;
+            Status = $"Could not connect: {ex.Message}";
         }
-
-        RawChannel = raw;
-        Channel = logged;
-        ReliabilityReport = null;
-        Vin = foundVin;
-        if (foundVin is not null)
-            SelectedVehicle = _database.MatchVin(foundVin).FirstOrDefault();
-        IsConnected = true;
-        Status = foundVin is null
-            ? $"Connected – {raw.Description} (VIN not read – pick the car from the list)"
-            : SelectedVehicle is null
-                ? $"Connected – {raw.Description} (car not recognised – pick it from the list)"
-                : $"Connected – {raw.Description}";
-        OnPropertyChanged(nameof(Channel));
     }
 
     private bool CanConnect() => !IsConnected;
 
-    [RelayCommand(CanExecute = nameof(IsConnected))]
+    [RelayCommand(CanExecute = nameof(CanDisconnect))]
     private async Task DisconnectAsync()
     {
-        await CloseAsync();
+        await CloseConnectionAsync();
         Status = "Disconnected";
     }
+
+    private bool CanDisconnect() => IsConnected && !IsOperationRunning;
 
     [RelayCommand(CanExecute = nameof(CanRunReliabilityTest))]
     private async Task RunReliabilityTestAsync()
     {
-        if (RawChannel is not Elm327Channel elm) return;
-        IsTesting = true;
-        Status = "Testing adapter…";
+        OperationScope? scope = null;
         try
         {
-            ReliabilityReport = await AdapterReliabilityTest.RunAsync(elm, CancellationToken.None);
-            Status = ReliabilityReport.Passed ? "Adapter test passed" : "Adapter test found problems";
+            if (RawChannel is not Elm327Channel elm) return;
+            scope = BeginOperation();
+            IsTesting = true;
+            Status = "Testing adapter…";
+            var report = await AdapterReliabilityTest.RunAsync(elm, scope.Token);
+            if (!ReferenceEquals(RawChannel, elm)) return;   // connection was closed meanwhile
+            ReliabilityReport = report;
+            Status = report.Passed ? "Adapter test passed" : "Adapter test found problems";
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Adapter test cancelled";
         }
         catch (Exception ex)
         {
@@ -129,13 +186,19 @@ public partial class ConnectionViewModel : ObservableObject
         finally
         {
             IsTesting = false;
+            scope?.Dispose();
         }
     }
 
     private bool CanRunReliabilityTest() => IsConnected && RawChannel is Elm327Channel && !IsTesting;
 
-    private async Task CloseAsync()
+    /// <summary>Cancels any running operation, waits for it to finish, then drops and disposes the connection.</summary>
+    public async Task CloseConnectionAsync()
     {
+        var running = _operations.ToList();
+        foreach (var op in running) op.Cancel();
+        foreach (var op in running) await op.Completion;
+
         var old = Channel;
         Channel = null;
         RawChannel = null;
