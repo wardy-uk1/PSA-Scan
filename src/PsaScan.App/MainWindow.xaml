@@ -59,8 +59,20 @@
                                 </Style>
                             </Ellipse.Style>
                         </Ellipse>
-                        <TextBlock Text="{Binding Connection.Status}" TextWrapping="Wrap" FontSize="12"
-                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <!-- Text comes from the style (no local Text, which would override the trigger). -->
+                        <TextBlock TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="Not connected" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Connection.IsConnected}" Value="True">
+                                            <Setter Property="Text" Value="{Binding Connection.Channel.Description, StringFormat='Connected – {0}'}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </DockPanel>
                 </Border>
 
