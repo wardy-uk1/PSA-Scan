@@ -18,6 +18,8 @@ public sealed class Elm327Channel : IDiagnosticChannel
     private ushort? _lastResponseId;
     private string? _lastAtst;
     private bool _needsResync;
+    private bool _lost;
+    private bool _gotNoData;
 
     /// <param name="stream">The link to the adapter.</param>
     /// <param name="resetDelay">How long to wait after ATZ (default 1500 ms); tests pass zero.</param>
@@ -29,6 +31,12 @@ public sealed class Elm327Channel : IDiagnosticChannel
 
     public string? AdapterVersion { get; private set; }
     public bool IsOpen { get; private set; }
+
+    /// <summary>
+    /// False once the adapter has rejected one of ATFCSH/ATFCSD/ATFCSM1 this session; the channel then leaves the
+    /// adapter's default flow control in place and stops sending those commands (reading still works).
+    /// </summary>
+    public bool CustomFlowControlSupported { get; private set; } = true;
     public string Description => AdapterVersion is null ? "ELM327" : $"ELM327 ({AdapterVersion})";
 
     public async Task OpenAsync(CancellationToken ct)
@@ -54,6 +62,8 @@ public sealed class Elm327Channel : IDiagnosticChannel
             AdapterVersion = version.Split('\r', '\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "";
             _lastRequestId = _lastResponseId = null;
             _lastAtst = null;
+            CustomFlowControlSupported = true;
+            _lost = false;
             IsOpen = true;
         }
         finally
@@ -100,9 +110,18 @@ public sealed class Elm327Channel : IDiagnosticChannel
         {
             await SetupAsync($"ATSH {requestId:X3}", ct).ConfigureAwait(false);
             await SetupAsync($"ATCRA {responseId:X3}", ct).ConfigureAwait(false);
-            await SetupAsync($"ATFCSH {requestId:X3}", ct).ConfigureAwait(false);
-            await SetupAsync("ATFCSD 30 00 00", ct).ConfigureAwait(false);
-            await SetupAsync("ATFCSM1", ct).ConfigureAwait(false);
+            if (CustomFlowControlSupported)
+            {
+                // Some clones reject these; reading still works with the adapter's default flow control.
+                foreach (var fc in new[] { $"ATFCSH {requestId:X3}", "ATFCSD 30 00 00", "ATFCSM1" })
+                {
+                    if (!await TrySetupAsync(fc, ct).ConfigureAwait(false))
+                    {
+                        CustomFlowControlSupported = false;
+                        break;
+                    }
+                }
+            }
             _lastRequestId = requestId;
             _lastResponseId = responseId;
         }
@@ -142,7 +161,7 @@ public sealed class Elm327Channel : IDiagnosticChannel
         return ElmResponseParser.Parse(raw) switch
         {
             ElmData d => d.Payload,
-            ElmNoData => throw new NoResponseException("The module did not answer (NO DATA)."),
+            ElmNoData => throw NoData(),
             ElmError e => throw new AdapterException(e.Text),
             _ => throw new AdapterException("Unreadable reply.")
         };
@@ -179,6 +198,12 @@ public sealed class Elm327Channel : IDiagnosticChannel
             throw new AdapterException($"The adapter rejected {command}: it replied \"{reply}\".");
     }
 
+    private async Task<bool> TrySetupAsync(string command, CancellationToken ct)
+    {
+        var reply = await ExchangeAsync(command, CommandTimeout, ct).ConfigureAwait(false);
+        return reply.Contains("OK", StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task<string> ExchangeAsync(string command, TimeSpan timeout, CancellationToken ct)
     {
         await WriteAsync(command + "\r", ct).ConfigureAwait(false);
@@ -202,11 +227,18 @@ public sealed class Elm327Channel : IDiagnosticChannel
         try
         {
             if (_needsResync) await ResyncAsync(ct).ConfigureAwait(false);
+            _gotNoData = false;
             return await action().ConfigureAwait(false);
         }
         catch (AdapterDisconnectedException)
         {
             IsOpen = false;
+            _lost = true;
+            throw;
+        }
+        catch (NoResponseException) when (_gotNoData)
+        {
+            // NO DATA ends with its own prompt, which we have read: nothing late can arrive, so no resync.
             throw;
         }
         catch (Exception ex) when (ex is NoResponseException or OperationCanceledException)
@@ -218,7 +250,15 @@ public sealed class Elm327Channel : IDiagnosticChannel
 
     private void EnsureOpen()
     {
-        if (!IsOpen) throw new InvalidOperationException("The adapter is not open. Call OpenAsync first.");
+        if (IsOpen) return;
+        if (_lost) throw new AdapterDisconnectedException("The connection to the adapter was lost. Reconnect to continue.");
+        throw new InvalidOperationException("The adapter is not open. Call OpenAsync first.");
+    }
+
+    private NoResponseException NoData()
+    {
+        _gotNoData = true;
+        return new NoResponseException("The module did not answer (NO DATA).");
     }
 
     public async ValueTask DisposeAsync()

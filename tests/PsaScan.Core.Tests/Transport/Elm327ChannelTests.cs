@@ -127,6 +127,75 @@ public class Elm327ChannelTests
     }
 
     [Fact]
+    public async Task Send_FlowControlRejected_ContinuesWithoutIt_AndSkipsItLater()
+    {
+        var (ch, s) = await Opened();
+        Assert.True(ch.CustomFlowControlSupported);
+        s.Reply("OK").Reply("OK").Reply("?");           // ATSH, ATCRA ok; ATFCSH rejected
+        s.Reply("OK");                                    // ATST
+        s.Reply("49 02 01\r");
+        var resp = await ch.SendAsync(0x7E0, 0x7E8, new byte[] { 0x09, 0x02 }, T, CancellationToken.None);
+
+        Assert.Equal(new byte[] { 0x49, 0x02, 0x01 }, resp);
+        Assert.False(ch.CustomFlowControlSupported);
+        Assert.Equal(new[] { "ATSH 7E0\r", "ATCRA 7E8\r", "ATFCSH 7E0\r", "ATST FA\r", "0902\r" }, s.Writes);
+
+        s.Writes.Clear();
+        s.Reply("OK").Reply("OK").Reply("59 02 FF\r"); // next module: ATSH, ATCRA only; ATST unchanged
+        await ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None);
+        Assert.Equal(new[] { "ATSH 752\r", "ATCRA 652\r", "190209\r" }, s.Writes);
+    }
+
+    [Theory]
+    [InlineData(1)]   // ATFCSD rejected
+    [InlineData(2)]   // ATFCSM1 rejected
+    public async Task Send_LaterFlowControlCommandRejected_AlsoDisablesFlowControl(int rejectedIndex)
+    {
+        var (ch, s) = await Opened();
+        s.Reply("OK").Reply("OK");
+        for (var i = 0; i < rejectedIndex; i++) s.Reply("OK");
+        s.Reply("?");
+        s.Reply("OK");                                    // ATST
+        s.Reply("59 02 FF\r");
+        var resp = await ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None);
+        Assert.Equal(new byte[] { 0x59, 0x02, 0xFF }, resp);
+        Assert.False(ch.CustomFlowControlSupported);
+    }
+
+    [Fact]
+    public async Task Send_AtcraRejected_StillThrows()
+    {
+        var (ch, s) = await Opened();
+        s.Reply("OK").Reply("?");
+        var ex = await Assert.ThrowsAsync<AdapterException>(() => ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None));
+        Assert.Contains("ATCRA", ex.Message);
+    }
+
+    [Fact]
+    public async Task Send_AfterNoData_DoesNotResync()
+    {
+        var (ch, s) = await Opened();
+        for (var i = 0; i < 6; i++) s.Reply("OK");
+        s.Reply("NO DATA\r");
+        await Assert.ThrowsAsync<NoResponseException>(() => ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None));
+
+        s.Reply("59 02 CC\r");                           // the next reply belongs to the next request
+        var resp = await ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None);
+        Assert.Equal(new byte[] { 0x59, 0x02, 0xCC }, resp);
+    }
+
+    [Fact]
+    public async Task Send_AfterAdapterLost_ThrowsAdapterDisconnected()
+    {
+        var (ch, s) = await Opened();
+        s.Throw(new AdapterDisconnectedException("gone"));
+        await Assert.ThrowsAsync<AdapterDisconnectedException>(() => ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None));
+
+        await Assert.ThrowsAsync<AdapterDisconnectedException>(() => ch.SendAsync(0x752, 0x652, Req, T, CancellationToken.None));
+        await Assert.ThrowsAsync<AdapterDisconnectedException>(() => ch.SendCommandAsync("ATRV", CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Send_WaitsThroughResponsePending()
     {
         var (ch, s) = await Opened();

@@ -76,8 +76,7 @@ public class AdapterReliabilityTestTests
         var (ch, s) = await Opened();
         ScriptThroughMultiFrame(s);
         for (var i = 0; i < 5; i++) s.Reply(VinReply);
-        s.Reply("NO DATA\r");
-        s.Reply("");                       // swallowed by the channel's resync after the failed read
+        s.Reply("NO DATA\r");             // NO DATA consumed its prompt: no resync, next reply is the next read's
         for (var i = 0; i < 14; i++) s.Reply(VinReply);
 
         var report = await AdapterReliabilityTest.RunAsync(ch, CancellationToken.None);

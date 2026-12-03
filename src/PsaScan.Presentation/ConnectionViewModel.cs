@@ -123,7 +123,17 @@ public partial class ConnectionViewModel : ObservableObject
             raw = _factory(settings);
             logged = new LoggingChannel(raw, _log);
             await logged.OpenAsync(CancellationToken.None);
-            var foundVin = await VinReader.ReadAsync(logged, CancellationToken.None);
+            string? foundVin = null;
+            string? vinProblem = null;
+            try
+            {
+                foundVin = await VinReader.ReadAsync(logged, CancellationToken.None);
+            }
+            catch (AdapterException ex)
+            {
+                // Some clones reject a setup command; reading must still be possible, so stay connected.
+                vinProblem = ex.Message;
+            }
             var match = foundVin is null ? null : _database.MatchVin(foundVin).FirstOrDefault();
 
             RawChannel = raw;
@@ -133,7 +143,9 @@ public partial class ConnectionViewModel : ObservableObject
             Vin = foundVin;
             SelectedVehicle = match;
             IsConnected = true;
-            Status = foundVin is null
+            Status = vinProblem is not null
+                ? $"Connected – {raw.Description} (VIN not read: {vinProblem} – pick the car from the list)"
+                : foundVin is null
                 ? $"Connected – {raw.Description} (VIN not read – pick the car from the list)"
                 : SelectedVehicle is null
                     ? $"Connected – {raw.Description} (car not recognised – pick it from the list)"

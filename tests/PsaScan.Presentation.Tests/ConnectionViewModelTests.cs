@@ -38,6 +38,24 @@ public class ConnectionViewModelTests
     }
 
     [Fact]
+    public async Task Connect_VinReadAdapterError_StaysConnectedWithoutVin()
+    {
+        Rig? rig = null;
+        rig = new Rig(factory: _ => new FlakyChannel(new PsaScan.Core.Transport.Simulator.SimulatorChannel(rig!.Recording))
+        {
+            SendError = new AdapterException("CAN ERROR")
+        });
+        using var _ = rig;
+
+        await rig.Connection.ConnectCommand.ExecuteAsync(null);
+
+        rig.Connection.IsConnected.Should().BeTrue();
+        rig.Connection.Channel.Should().NotBeNull();
+        rig.Connection.Vin.Should().BeNull();
+        rig.Connection.Status.Should().Be("Connected – Simulator (VIN not read: CAN ERROR – pick the car from the list)");
+    }
+
+    [Fact]
     public async Task Disconnect_ClearsVin()
     {
         using var rig = new Rig();

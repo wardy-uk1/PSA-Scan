@@ -35,6 +35,35 @@ public sealed class GateChannel : IDiagnosticChannel
     public ValueTask DisposeAsync() => _inner.DisposeAsync();
 }
 
+/// <summary>
+/// Wraps a channel; once <see cref="DisconnectAfter"/> sends have gone through, every send throws
+/// AdapterDisconnectedException and IsOpen turns false (like an unplugged adapter). <see cref="SendError"/>,
+/// when set, is thrown by every send instead.
+/// </summary>
+public sealed class FlakyChannel : IDiagnosticChannel
+{
+    private readonly IDiagnosticChannel _inner;
+    private int _sends;
+    private bool _lost;
+    public FlakyChannel(IDiagnosticChannel inner) => _inner = inner;
+    public int DisconnectAfter { get; set; } = int.MaxValue;
+    public Exception? SendError { get; set; }
+    public string Description => _inner.Description;
+    public bool IsOpen => !_lost && _inner.IsOpen;
+    public Task OpenAsync(CancellationToken ct) => _inner.OpenAsync(ct);
+    public Task<byte[]> SendAsync(ushort requestId, ushort responseId, byte[] request, TimeSpan timeout, CancellationToken ct)
+    {
+        if (SendError is not null) throw SendError;
+        if (_lost || _sends++ >= DisconnectAfter)
+        {
+            _lost = true;
+            throw new AdapterDisconnectedException("The adapter was unplugged.");
+        }
+        return _inner.SendAsync(requestId, responseId, request, timeout, ct);
+    }
+    public ValueTask DisposeAsync() => _inner.DisposeAsync();
+}
+
 /// <summary>Everything a view-model test needs, wired with a simulator recording.</summary>
 public sealed class Rig : IDisposable
 {
