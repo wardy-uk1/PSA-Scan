@@ -1,3 +1,4 @@
+using FluentAssertions;
 using PsaScan.Core.Transport;
 
 namespace PsaScan.Core.Tests.Transport;
@@ -74,8 +75,10 @@ public class StreamPumpTests
         var feed = new FeedStream();
         await using var pump = new StreamPump(feed);
         feed.Feed("late reply\r>");
-        await Task.Delay(100);
+        // Wait until the pump has actually buffered the late reply (no timing guess).
+        SpinWait.SpinUntil(() => pump.BufferedCount == "late reply\r>".Length, 2000).Should().BeTrue();
         pump.Discard();
+        pump.BufferedCount.Should().Be(0);
         feed.Feed("fresh\r>");
         Assert.Equal("fresh\r", await pump.ReadUntilPromptAsync(TimeSpan.FromSeconds(2), CancellationToken.None));
     }

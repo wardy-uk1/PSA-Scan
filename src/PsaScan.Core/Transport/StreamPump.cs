@@ -9,8 +9,9 @@ namespace PsaScan.Core.Transport;
 public sealed class StreamPump : IAsyncDisposable
 {
     private readonly Stream _stream;
+    // Not SingleReader: that variant cannot report Reader.Count, which BufferedCount needs.
     private readonly Channel<char> _buffer = Channel.CreateUnbounded<char>(
-        new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+        new UnboundedChannelOptions { SingleWriter = true });
     private readonly CancellationTokenSource _stop = new();
 
     public StreamPump(Stream stream)
@@ -40,6 +41,9 @@ public sealed class StreamPump : IAsyncDisposable
             _buffer.Writer.TryComplete(new AdapterDisconnectedException("The adapter connection was lost.", ex));
         }
     }
+
+    /// <summary>How many characters are buffered and not yet read (for tests).</summary>
+    internal int BufferedCount => _buffer.Reader.Count;
 
     /// <summary>Discards everything buffered so far.</summary>
     public void Discard()
