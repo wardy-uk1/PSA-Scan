@@ -55,4 +55,33 @@ public class ConnectionViewModelTests
         using var rig = new Rig();
         rig.Connection.AvailablePorts.Should().Equal("COM3", "COM4");
     }
+
+    [Fact]
+    public async Task Reconnect_UnrecognisedCar_ClearsPreviousSelection()
+    {
+        Rig? rig = null;
+        var calls = 0;
+        rig = new Rig(realDatabase: true, factory: _ =>
+        {
+            if (++calls == 1) return new PsaScan.Core.Transport.Simulator.SimulatorChannel(rig!.Recording);
+            var other = new PsaScan.Core.Logging.TrafficLog();
+            var vin = System.Text.Encoding.ASCII.GetBytes("WVWZZZ1JZ3W386752");
+            other.Add(new PsaScan.Core.Logging.TrafficEntry(DateTimeOffset.UnixEpoch, PsaScan.Core.Logging.TrafficDirection.Request, 0x7E0, new byte[] { 0x09, 0x02 }, null));
+            other.Add(new PsaScan.Core.Logging.TrafficEntry(DateTimeOffset.UnixEpoch, PsaScan.Core.Logging.TrafficDirection.Response, 0x7E8, new byte[] { 0x49, 0x02, 0x01 }.Concat(vin).ToArray(), null));
+            return new PsaScan.Core.Transport.Simulator.SimulatorChannel(other);
+        });
+        using var _ = rig;
+        var vm = rig.Connection;
+
+        await vm.ConnectCommand.ExecuteAsync(null);
+        vm.SelectedVehicle.Should().NotBeNull();
+        await vm.DisconnectCommand.ExecuteAsync(null);
+        vm.SelectedVehicle.Should().BeNull();
+
+        await vm.ConnectCommand.ExecuteAsync(null);
+
+        vm.IsConnected.Should().BeTrue();
+        vm.SelectedVehicle.Should().BeNull();
+        vm.Status.Should().Contain("pick it from the list");
+    }
 }

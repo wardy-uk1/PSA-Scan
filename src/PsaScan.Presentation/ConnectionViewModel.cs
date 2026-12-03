@@ -131,7 +131,7 @@ public partial class ConnectionViewModel : ObservableObject
             adopted = true;
             ReliabilityReport = null;
             Vin = foundVin;
-            if (match is not null) SelectedVehicle = match;
+            SelectedVehicle = match;
             IsConnected = true;
             Status = foundVin is null
                 ? $"Connected – {raw.Description} (VIN not read – pick the car from the list)"
@@ -203,6 +203,7 @@ public partial class ConnectionViewModel : ObservableObject
         Channel = null;
         RawChannel = null;
         Vin = null;
+        SelectedVehicle = null;
         ReliabilityReport = null;
         IsConnected = false;
         OnPropertyChanged(nameof(Channel));
