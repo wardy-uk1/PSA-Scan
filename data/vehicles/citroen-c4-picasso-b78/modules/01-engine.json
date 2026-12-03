@@ -1,0 +1,1 @@
+{"id":"engine","name":"Engine (ECU)","protocol":"auto","requestId":"6A8","responseId":"688","busSpeedKbps":500,"verified":false,"source":"ludwig-v/arduino-psa-diag ECU_LIST.md","dtcs":{}}

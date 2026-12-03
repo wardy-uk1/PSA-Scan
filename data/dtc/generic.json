@@ -1,0 +1,20 @@
+{
+  "P0087": "Fuel rail pressure too low",
+  "P0093": "Large fuel leak detected in the fuel system",
+  "P0101": "Air flow meter reading is out of range",
+  "P0102": "Air flow meter signal too low",
+  "P0201": "Injector 1 circuit fault",
+  "P0202": "Injector 2 circuit fault",
+  "P0203": "Injector 3 circuit fault",
+  "P0204": "Injector 4 circuit fault",
+  "P0234": "Turbo boost pressure too high",
+  "P0299": "Turbo boost pressure too low",
+  "P0380": "Glow plug circuit fault",
+  "P0401": "Exhaust gas recirculation (EGR) flow too low",
+  "P0403": "EGR valve circuit fault",
+  "P0420": "Catalytic converter working below expected level",
+  "P0470": "Exhaust pressure sensor fault",
+  "P0560": "System voltage is wrong or unstable",
+  "P2002": "Diesel particulate filter (DPF) efficiency too low",
+  "P2463": "Diesel particulate filter clogged with soot"
+}
