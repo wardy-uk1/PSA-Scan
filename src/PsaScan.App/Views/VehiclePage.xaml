@@ -1,0 +1,196 @@
+<UserControl x:Class="PsaScan.App.Views.VehiclePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:pres="clr-namespace:PsaScan.Presentation;assembly=PsaScan.Presentation">
+    <!-- DataContext: ConnectionViewModel -->
+    <UserControl.Resources>
+        <!-- Adapter settings are locked while connected. -->
+        <Style x:Key="LockedWhenConnected" TargetType="FrameworkElement">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                    <Setter Property="IsEnabled" Value="False" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+            <TextBlock Text="Vehicle" Style="{StaticResource PageTitle}" />
+
+            <!-- ===== Adapter ===== -->
+            <TextBlock Text="Adapter" FontSize="16" FontWeight="SemiBold" />
+            <StackPanel Style="{StaticResource LockedWhenConnected}">
+                <TextBlock Text="Adapter type" Style="{StaticResource FieldLabel}" />
+                <ComboBox Width="320" HorizontalAlignment="Left"
+                          SelectedValuePath="Tag"
+                          SelectedValue="{Binding AdapterKind, Mode=TwoWay}">
+                    <ComboBoxItem Content="USB or Bluetooth (COM port)" Tag="{x:Static pres:AdapterKind.Serial}" />
+                    <ComboBoxItem Content="Wi-Fi" Tag="{x:Static pres:AdapterKind.WiFi}" />
+                    <ComboBoxItem Content="Simulator (demo recording, no car needed)" Tag="{x:Static pres:AdapterKind.Simulator}" />
+                </ComboBox>
+
+                <!-- COM port: only for USB / Bluetooth -->
+                <StackPanel>
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding AdapterKind}" Value="{x:Static pres:AdapterKind.Serial}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="COM port" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Width="320" HorizontalAlignment="Left"
+                              ItemsSource="{Binding AvailablePorts}"
+                              SelectedItem="{Binding PortName, Mode=TwoWay}" />
+                    <TextBlock Text="No COM ports found. Plug the adapter in (or pair it over Bluetooth), then restart PSA Scan.">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource StatusLine}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AvailablePorts.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+
+                <!-- Host and port: only for Wi-Fi -->
+                <StackPanel>
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding AdapterKind}" Value="{x:Static pres:AdapterKind.WiFi}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <StackPanel>
+                            <TextBlock Text="Adapter address" Style="{StaticResource FieldLabel}" />
+                            <TextBox Width="220" Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <StackPanel Margin="12,0,0,0">
+                            <TextBlock Text="Port" Style="{StaticResource FieldLabel}" />
+                            <TextBox Width="88" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                <ui:Button Content="Connect" Appearance="Primary" Command="{Binding ConnectCommand}" MinWidth="120">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="PlugConnected24" />
+                    </ui:Button.Icon>
+                </ui:Button>
+                <ui:Button Content="Disconnect" Command="{Binding DisconnectCommand}" Margin="8,0,0,0" MinWidth="120">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="PlugDisconnected24" />
+                    </ui:Button.Icon>
+                </ui:Button>
+            </StackPanel>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource StatusLine}" />
+
+            <!-- ===== Car ===== -->
+            <Separator Margin="0,20,0,12" />
+            <TextBlock Text="Car" FontSize="16" FontWeight="SemiBold" />
+
+            <TextBlock Text="VIN (read from the car)" Style="{StaticResource FieldLabel}" />
+            <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="15"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                       Text="{Binding Vin, TargetNullValue='Not read yet'}" />
+
+            <TextBlock Text="Vehicle profile" Style="{StaticResource FieldLabel}" />
+            <ComboBox Width="420" HorizontalAlignment="Left"
+                      ItemsSource="{Binding Vehicles}"
+                      DisplayMemberPath="Name"
+                      SelectedItem="{Binding SelectedVehicle, Mode=TwoWay}"
+                      IsEnabled="{Binding CanSelectVehicle}" />
+            <TextBlock Text="Picked automatically from the VIN when it matches. You can also choose it yourself."
+                       Style="{StaticResource StatusLine}" />
+
+            <!-- ===== Adapter test ===== -->
+            <Separator Margin="0,20,0,12" />
+            <TextBlock Text="Adapter test" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Style="{StaticResource StatusLine}"
+                       Text="Checks that an ELM327 adapter handles long messages reliably. Works with USB, Bluetooth and Wi-Fi adapters (not the simulator)." />
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                <ui:Button Content="Test adapter" Command="{Binding RunReliabilityTestCommand}" MinWidth="120">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="Pulse24" />
+                    </ui:Button.Icon>
+                </ui:Button>
+                <ProgressBar Width="160" Height="4" Margin="12,0,0,0" VerticalAlignment="Center"
+                             IsIndeterminate="{Binding IsTesting}"
+                             Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+
+            <StackPanel Margin="0,12,0,0"
+                        DataContext="{Binding ReliabilityReport}">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <TextBlock FontWeight="SemiBold">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="Result: problems found" />
+                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Passed}" Value="True">
+                                    <Setter Property="Text" Value="Result: passed" />
+                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <ItemsControl ItemsSource="{Binding Checks}" Margin="0,6,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Width="56" FontWeight="SemiBold">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="FAIL" />
+                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Passed}" Value="True">
+                                                    <Setter Property="Text" Value="OK" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Detail}" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
