@@ -12,7 +12,7 @@ namespace PsaScan.Presentation;
 
 public enum AdapterKind { Serial, WiFi, Simulator }
 
-public record ConnectionSettings(AdapterKind Kind, string? PortName, string? Host, int Port = 35000);
+public record ConnectionSettings(AdapterKind Kind, string? PortName, string? Host, int Port = 35000, int BaudRate = 38400);
 
 public partial class ConnectionViewModel : ObservableObject
 {
@@ -37,6 +37,9 @@ public partial class ConnectionViewModel : ObservableObject
     public IReadOnlyList<VehicleProfile> Vehicles { get; }
     public ObservableCollection<string> AvailablePorts { get; }
 
+    /// <summary>Serial speeds offered for USB/Bluetooth adapters: 38400 (most clones) or 115200.</summary>
+    public IReadOnlyList<int> BaudRates { get; } = new[] { 38400, 115200 };
+
     /// <summary>The channel the rest of the app uses (the raw channel wrapped in the shared traffic log).</summary>
     public IDiagnosticChannel? Channel { get; private set; }
 
@@ -47,6 +50,7 @@ public partial class ConnectionViewModel : ObservableObject
     [ObservableProperty] private string? portName;
     [ObservableProperty] private string? host;
     [ObservableProperty] private int port = 35000;
+    [ObservableProperty] private int baudRate = 38400;
     [ObservableProperty] private bool isConnected;
     [ObservableProperty] private string status = "Not connected";
     [ObservableProperty] private string? vin;
@@ -122,7 +126,7 @@ public partial class ConnectionViewModel : ObservableObject
     {
         await CloseConnectionAsync();
         Status = "Connecting…";
-        var settings = new ConnectionSettings(AdapterKind, PortName, Host, Port);
+        var settings = new ConnectionSettings(AdapterKind, PortName, Host, Port, BaudRate);
         IDiagnosticChannel? raw = null;
         LoggingChannel? logged = null;
         var adopted = false;

@@ -10,7 +10,8 @@ public sealed class SerialByteStream : IByteStream
 
     public SerialByteStream(string portName, int baud = 38400)
     {
-        _port = new SerialPort(portName, baud, Parity.None, 8, StopBits.One);
+        // A write that cannot finish in 2 s means the adapter is gone (unplugged or Bluetooth dropped).
+        _port = new SerialPort(portName, baud, Parity.None, 8, StopBits.One) { WriteTimeout = 2000 };
     }
 
     public Task OpenAsync(CancellationToken ct)
@@ -27,7 +28,8 @@ public sealed class SerialByteStream : IByteStream
         return Task.CompletedTask;
     }
 
-    public Task WriteAsync(string text, CancellationToken ct) => StreamHelper.WriteAsync(_port.BaseStream, text, ct);
+    public Task WriteAsync(string text, CancellationToken ct) =>
+        StreamHelper.WriteAsync(_port.BaseStream, text, ct, writeTimeoutIsDisconnect: true);
 
     public void DiscardPendingInput() => _pump?.Discard();
 

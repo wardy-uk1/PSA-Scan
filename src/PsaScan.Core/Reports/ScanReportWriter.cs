@@ -32,7 +32,8 @@ public static class ScanReportWriter
                 if (f.Dtc.IsStored) states.Add("stored");
                 if (f.Dtc.IsPending) states.Add("pending");
                 var stateText = states.Count > 0 ? string.Join(", ", states) : "no state flags";
-                sb.Append("  ").Append(f.Dtc.Code.PadRight(7)).Append(stateText).Append("  ").Append(f.Description).Append(Eol);
+                sb.Append("  ").Append(f.Dtc.Code.PadRight(7)).Append(stateText).Append("  ").Append(f.Description)
+                  .Append("  [raw ").Append(f.Dtc.RawHex).Append(']').Append(Eol);
             }
             sb.Append(Eol);
         }

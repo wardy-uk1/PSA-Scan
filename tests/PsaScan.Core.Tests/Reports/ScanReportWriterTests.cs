@@ -73,14 +73,14 @@ public class ScanReportWriterTests
     {
         var faults = new List<ScannedFault>
         {
-            new(new Dtc("P2463", null, 0x09, "246300 09"), "Diesel particulate filter – soot build-up"),
-            new(new Dtc("P0100", null, 0x04, "010000 04"), "Airflow"),
-            new(new Dtc("P0101", null, 0x00, "010100 00"), "Unknown"),
+            new(new Dtc("P2463", null, 0x09, "24 63 00 09"), "Diesel particulate filter – soot build-up"),
+            new(new Dtc("P0100", null, 0x04, "01 00 00 04"), "Airflow"),
+            new(new Dtc("P0101", null, 0x00, "01 01 00 00"), "Unknown"),
         };
         var text = Report(Result("Engine ECU", true, ModuleScanStatus.FaultsFound, faults));
         text.Should().Contain("  Status: 3 fault(s)\r\n");
-        text.Should().Contain("\r\n  P2463  current, stored  Diesel particulate filter – soot build-up\r\n");
-        text.Should().Contain("\r\n  P0100  pending  Airflow\r\n");
-        text.Should().Contain("\r\n  P0101  no state flags  Unknown\r\n");
+        text.Should().Contain("\r\n  P2463  current, stored  Diesel particulate filter – soot build-up  [raw 24 63 00 09]\r\n");
+        text.Should().Contain("\r\n  P0100  pending  Airflow  [raw 01 00 00 04]\r\n");
+        text.Should().Contain("\r\n  P0101  no state flags  Unknown  [raw 01 01 00 00]\r\n");
     }
 }

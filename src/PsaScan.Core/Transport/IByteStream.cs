@@ -24,7 +24,8 @@ public interface IByteStream : IAsyncDisposable
 /// <summary>Shared plumbing for the real streams.</summary>
 internal static class StreamHelper
 {
-    public static async Task WriteAsync(Stream stream, string text, CancellationToken ct)
+    /// <param name="writeTimeoutIsDisconnect">True for serial ports: a write that times out means the adapter is gone.</param>
+    public static async Task WriteAsync(Stream stream, string text, CancellationToken ct, bool writeTimeoutIsDisconnect = false)
     {
         try
         {
@@ -32,7 +33,7 @@ internal static class StreamHelper
             await stream.WriteAsync(bytes, ct).ConfigureAwait(false);
             await stream.FlushAsync(ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (IsDisconnect(ex))
+        catch (Exception ex) when (IsDisconnect(ex) || (writeTimeoutIsDisconnect && ex is TimeoutException))
         {
             throw new AdapterDisconnectedException("The adapter connection was lost.", ex);
         }

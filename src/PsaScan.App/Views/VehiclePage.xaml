@@ -47,6 +47,12 @@
                     <ComboBox Width="320" HorizontalAlignment="Left"
                               ItemsSource="{Binding AvailablePorts}"
                               SelectedItem="{Binding PortName, Mode=TwoWay}" />
+                    <TextBlock Text="Speed (baud)" Style="{StaticResource FieldLabel}" />
+                    <ComboBox Width="320" HorizontalAlignment="Left"
+                              ItemsSource="{Binding BaudRates}"
+                              SelectedItem="{Binding BaudRate, Mode=TwoWay}" />
+                    <TextBlock Text="Most adapters use 38400. Try 115200 if yours does not answer."
+                               Style="{StaticResource StatusLine}" />
                     <TextBlock Text="No COM ports found. Plug the adapter in (or pair it over Bluetooth), then restart PSA Scan.">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource StatusLine}">

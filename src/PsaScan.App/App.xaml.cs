@@ -50,7 +50,8 @@ public partial class App : Application
         IDiagnosticChannel CreateChannel(ConnectionSettings s) => s.Kind switch
         {
             AdapterKind.Serial => new Elm327Channel(new SerialByteStream(
-                string.IsNullOrWhiteSpace(s.PortName) ? throw new InvalidOperationException("Pick a COM port first.") : s.PortName)),
+                string.IsNullOrWhiteSpace(s.PortName) ? throw new InvalidOperationException("Pick a COM port first.") : s.PortName,
+                s.BaudRate)),
             AdapterKind.WiFi => new Elm327Channel(new TcpByteStream(
                 string.IsNullOrWhiteSpace(s.Host) ? throw new InvalidOperationException("Enter the adapter's address first.") : s.Host,
                 s.Port)),

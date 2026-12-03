@@ -55,6 +55,23 @@ public class ConnectionViewModelTests
         rig.Connection.Status.Should().Be("Connected – Simulator (VIN not read: CAN ERROR – pick the car from the list)");
     }
 
+    [Theory]
+    [InlineData(null, 38400)]
+    [InlineData(115200, 115200)]
+    public async Task Connect_PassesChosenBaudRate(int? chosen, int expected)
+    {
+        ConnectionSettings? seen = null;
+        Rig? rig = null;
+        rig = new Rig(factory: s => { seen = s; return new PsaScan.Core.Transport.Simulator.SimulatorChannel(rig!.Recording); });
+        using var _ = rig;
+        rig.Connection.BaudRates.Should().Equal(38400, 115200);
+        if (chosen is int b) rig.Connection.BaudRate = b;
+
+        await rig.Connection.ConnectCommand.ExecuteAsync(null);
+
+        seen!.BaudRate.Should().Be(expected);
+    }
+
     [Fact]
     public async Task Disconnect_ClearsVin()
     {
