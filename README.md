@@ -33,7 +33,7 @@ PSA Scan runs on Windows, Linux and macOS. Download the build for your system fr
 
 - **Windows:** run `PsaScan.exe`. Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway". USB and Bluetooth adapters appear as COM ports (for example `COM3`).
 - **Linux:** make the file runnable with `chmod +x PsaScan`, then run `./PsaScan`. To use a USB or Bluetooth serial adapter, add yourself to the `dialout` group with `sudo usermod -aG dialout $USER`, then log out and back in. Ports look like `/dev/ttyUSB0`.
-- **macOS:** the first time, right-click `PsaScan` and choose Open. Ports look like `/dev/tty.usbserial-…`.
+- **macOS:** the first time, right-click `PsaScan` and choose Open. On macOS 15 (Sequoia) and later, try to open the app once, then go to System Settings → Privacy & Security and click "Open Anyway" (or run `xattr -d com.apple.quarantine PsaScan` in Terminal). Ports look like `/dev/tty.usbserial-…`.
 - **J2534 is Windows-only for now.**
 
 To build it yourself with .NET 8, for example for Windows:

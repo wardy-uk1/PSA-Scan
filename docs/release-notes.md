@@ -8,7 +8,7 @@
 
 - **Windows:** run `PsaScan.exe`. Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway".
 - **Linux:** run `chmod +x PsaScan` first, and add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`, then log out and back in) to use USB adapters.
-- **macOS:** the first time, right-click `PsaScan` and choose Open.
+- **macOS:** the first time, right-click `PsaScan` and choose Open. On macOS 15 (Sequoia) and later, try to open the app once, then go to System Settings → Privacy & Security and click "Open Anyway" (or run `xattr -d com.apple.quarantine PsaScan` in Terminal).
 
 **Testers:** with the ignition on, run *Scan all*, then *Save report* and *Save log*, and send both files to the developer.
 
