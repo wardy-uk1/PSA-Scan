@@ -112,6 +112,9 @@
                                                 <DataTrigger Binding="{Binding Title}" Value="Service">
                                                     <Setter Property="Symbol" Value="Wrench24" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding Title}" Value="Docs">
+                                                    <Setter Property="Symbol" Value="BookOpen24" />
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding Title}" Value="Log">
                                                     <Setter Property="Symbol" Value="TextBulletListLtr24" />
                                                 </DataTrigger>
@@ -159,6 +162,19 @@
                             </Style>
                         </views:FaultsPage.Style>
                     </views:FaultsPage>
+
+                    <views:DocsPage DataContext="{Binding Docs}">
+                        <views:DocsPage.Style>
+                            <Style TargetType="views:DocsPage">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.SelectedNav.Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="Docs">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </views:DocsPage.Style>
+                    </views:DocsPage>
 
                     <views:LogPage DataContext="{Binding Log}">
                         <views:LogPage.Style>

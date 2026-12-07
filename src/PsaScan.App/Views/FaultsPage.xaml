@@ -49,7 +49,7 @@
                          Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock Text="{Binding Status}" Style="{StaticResource StatusLine}" />
             <TextBlock Style="{StaticResource StatusLine}" FontSize="12"
-                       Text="Tick modules to use Clear selected. Click a row to see its fault codes. Modules tagged &quot;unverified&quot; have not been checked on a real car yet." />
+                       Text="Tick modules to use Clear selected. Click a row to see its fault codes, then click a code for its repair information. Modules tagged &quot;unverified&quot; have not been checked on a real car yet." />
         </StackPanel>
 
         <Grid>
@@ -188,10 +188,24 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,4">
-                                        <TextBlock DockPanel.Dock="Left" Width="70" Text="{Binding Dtc.Code}"
-                                                   FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <!-- The code is a link: it opens the workshop documents on the Docs page. -->
+                                        <TextBlock DockPanel.Dock="Left" Width="70" VerticalAlignment="Center"
+                                                   FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold">
+                                            <Hyperlink Command="{Binding DataContext.OpenDocsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                       CommandParameter="{Binding}"
+                                                       ToolTip="Open the workshop documents for this fault">
+                                                <Run Text="{Binding Dtc.Code, Mode=OneWay}" />
+                                            </Hyperlink>
+                                        </TextBlock>
+                                        <ui:Button DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,2" FontSize="12"
+                                                   Content="Repair info" VerticalAlignment="Center"
+                                                   ToolTip="Open the workshop documents for this fault on the Docs page"
+                                                   Command="{Binding DataContext.OpenDocsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                   CommandParameter="{Binding}">
+                                            <ui:Button.Icon>
+                                                <ui:SymbolIcon Symbol="BookOpen16" />
+                                            </ui:Button.Icon>
+                                        </ui:Button>
                                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                                             <Border Style="{StaticResource FaultTag}" Background="{DynamicResource SystemFillColorCriticalBackgroundBrush}"
                                                     ToolTip="The fault is present right now."

@@ -29,10 +29,12 @@ public partial class App : Application
         var dataRoot = Path.Combine(AppContext.BaseDirectory, "data");
         VehicleDatabase database;
         DtcCatalog catalog;
+        DocsSearchRules docsRules;
         try
         {
             database = VehicleDatabase.LoadFrom(dataRoot);
-            catalog = DtcCatalog.Load(Path.Combine(dataRoot, "dtc", "generic.json"));
+            catalog = DtcCatalog.LoadFolder(Path.Combine(dataRoot, "dtc"));
+            docsRules = DocsSearchRules.Load(Path.Combine(dataRoot, "docs", "search-rules.json"));
         }
         catch (Exception ex)
         {
@@ -64,9 +66,10 @@ public partial class App : Application
         {
             Host = DefaultWiFiHost,
         };
-        var faults = new FaultsViewModel(connection, catalog, saver, Confirm, dispatch);
+        var faults = new FaultsViewModel(connection, catalog, saver, Confirm, dispatch, docsRules);
         var logVm = new LogViewModel(log, saver, dispatch);
-        _shell = new ShellViewModel(connection, faults, logVm);
+        var docs = new DocsViewModel(connection);
+        _shell = new ShellViewModel(connection, faults, logVm, docs);
 
         var window = new MainWindow(_shell);
         MainWindow = window;

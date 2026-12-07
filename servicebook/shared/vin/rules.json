@@ -1,0 +1,43 @@
+{
+  "_about": "VIN decoding rules shared by the ServiceBook apps. models: VIN characters 4-5 (regex) -> dataset codes; split = last model year of the first model when two generations share a code. engines: VIN characters 6-8 -> words to look for in the model's engine list (first match wins). bodyHints: friendlier names for choices the VIN can't tell apart.",
+  "makes": ["VF7", "VR7"],
+  "models": [
+    { "re": "^3[ADE]", "models": ["1CH5"], "note": "C4 Picasso / Grand C4 Picasso (B78)" },
+    { "re": "^U[AD]", "models": ["1C58"], "note": "C4 Picasso mk1" },
+    { "re": "^NC", "models": ["1CB7"], "note": "C4 (B7)" },
+    { "re": "^SA", "models": ["1CYA"], "note": "DS3" },
+    { "re": "^SC", "models": ["1CA3"], "note": "C3 II" },
+    { "re": "^SH", "models": ["1CWA"], "note": "C3 Picasso" },
+    { "re": "^R[DW]", "models": ["1CX7"], "note": "C5 (X7)" },
+    { "re": "^FC", "models": ["1CA8"], "note": "C3 mk1" },
+    { "re": "^DC", "models": ["1CX4", "1CX3"], "split": 2004, "note": "C5 / C5 II" },
+    { "re": "^GC", "models": ["2CM4"], "note": "Berlingo van" },
+    { "re": "^CH", "models": ["1C6N"], "note": "Xsara Picasso" },
+    { "re": "^7", "models": ["1CB9", "2CB9"], "note": "Berlingo (B9) car / van" }
+  ],
+  "engines": {
+    "9HC": ["DV6C"], "9HR": ["DV6C"], "9HD": ["DV6C"], "9HL": ["DV6C"],
+    "9HX": ["DV6ATED4", "1.6 HDI 90"], "9HV": ["DV6ATED4", "1.6 HDI 90"],
+    "9HY": ["DV6TED4", "1.6 HDI 110"], "9HZ": ["DV6TED4", "1.6 HDI 110"],
+    "9HP": ["DV6DTED", "1.6 HDI 92"], "9HJ": ["DV6DTED", "1.6 HDI 92"],
+    "9HF": ["DV6ETED", "1.6 HDI 75"],
+    "BHZ": ["DV6FC", "BLUEHDI 120", "HDI 115 FAP"], "BHY": ["DV6FD", "BLUEHDI 100", "HDI 95 FAP"], "BHX": ["DV6FE"],
+    "8HX": ["DV4TD", "1.4 HDI"], "8HZ": ["DV4TD", "1.4 HDI"], "8HR": ["DV4C"],
+    "RHR": ["DW10BTED4", "2.0 HDI 136"], "RHJ": ["DW10BTED4", "2.0 HDI 136"], "RHF": ["DW10BTED4"],
+    "RHY": ["DW10TD", "2.0 HDI 90"], "RHZ": ["DW10ATED", "2.0 HDI 110"], "RHS": ["DW10ATED"],
+    "AHX": ["DW10CTED4", "2.0 HDI 150", "2.0 HDI 163"], "AHW": ["DW10CTED4"],
+    "AHN": ["DW10FD", "BLUEHDI 150"], "AHR": ["DW10FD", "BLUEHDI 150"], "AHS": ["DW10FD", "BLUEHDI 150"],
+    "AHH": ["DW10FC", "BLUEHDI 180"], "EHY": ["DW10FC"], "EHZ": ["DW10FC"],
+    "YHZ": ["DV5RC", "BLUEHDI 130"], "YHY": ["DV5RD", "BLUEHDI 100"],
+    "5FV": ["EP6CDT", "THP 16V 156", "THP 156"], "5FX": ["EP6DT", "THP 150"], "5FT": ["EP6DT"],
+    "5FY": ["EP6DTS", "THP 200"], "5GZ": ["EP6FDT", "THP 16V 163", "THP 165"],
+    "5FW": ["VTI 16V 120", "VTI 120"], "5FS": ["VTI 16V 120", "VTI 120"],
+    "HMZ": ["EB2DTS", "VTI 130", "PURETECH 130"], "HNZ": ["EB2DTS"], "HNS": ["EB2DT", "PURETECH 110"],
+    "HMR": ["EB2F", "PURETECH 82"],
+    "KFV": ["TU3", "1.4I"], "KFW": ["TU3"], "KFT": ["TU3"], "HFX": ["TU1", "1.1I"],
+    "NFU": ["TU5JP4", "1.6 16V"], "RFJ": ["EW10A", "2.0 16V"], "RFN": ["EW10J4"], "6FY": ["EW7A", "1.8 16V"]
+  },
+  "bodyHints": {
+    "1CH5": { "B0DAF": "C4 Picasso – 5 seats", "B0DCL": "Grand C4 Picasso – 7 seats" }
+  }
+}

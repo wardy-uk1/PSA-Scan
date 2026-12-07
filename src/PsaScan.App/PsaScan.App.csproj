@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PsaScan.Presentation\PsaScan.Presentation.csproj" />
@@ -16,5 +17,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\data\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" LinkBase="data" />
+    <!-- ServiceBook's screens (copied by tools/update-servicebook.sh) and PSA Scan's bridge for them. -->
+    <None Include="..\..\servicebook\**" Exclude="..\..\servicebook\SOURCE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" LinkBase="servicebook" />
+    <EmbeddedResource Include="Docs\sbhost.js" LogicalName="PsaScan.App.Docs.sbhost.js" />
   </ItemGroup>
 </Project>

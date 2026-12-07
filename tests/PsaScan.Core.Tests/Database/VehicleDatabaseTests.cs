@@ -127,4 +127,13 @@ public class VehicleDatabaseTests : IDisposable
         db.MatchVin("vf7abcdefgh123456").Should().Contain(p => p.Id == "citroen-c4-picasso-b78");
         db.MatchVin("WVWZZZ1KZAW000000").Should().BeEmpty();
     }
+
+    [Fact]
+    public void Load_RealData_EveryModuleHasDocsSearchWords()
+    {
+        var db = VehicleDatabase.LoadFrom(RealData);
+        var b78 = db.Profiles.Single(p => p.Id == "citroen-c4-picasso-b78");
+        b78.Modules.Should().OnlyContain(m => !string.IsNullOrWhiteSpace(m.DocsSearch));
+        b78.Modules.Single(m => m.Id == "abs-esp").DocsSearch.Should().Be("ABS ESP");
+    }
 }
