@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -6,26 +7,49 @@ using System.Text.RegularExpressions;
 namespace PsaScan.App.Docs;
 
 /// <summary>
-/// Where ServiceBook's things live. PSA Scan shares ServiceBook for Windows' own folder
-/// (%APPDATA%\ServiceBook), so My garage, bookmarks, service history and offline model
-/// downloads are the same in both programs.
+/// Where ServiceBook's things live. PSA Scan shares ServiceBook's own user folder, so My garage,
+/// bookmarks, service history and offline model downloads are the same in both programs:
+/// <c>%APPDATA%\ServiceBook</c> on Windows, <c>~/.config/ServiceBook</c> on Linux and
+/// <c>~/Library/Application Support/ServiceBook</c> on macOS (Electron's userData folders).
 /// </summary>
-public static class ServiceBookFiles
+public sealed class ServiceBookFiles
 {
-    /// <summary>ServiceBook's screens, copied next to PsaScan.exe.</summary>
-    public static string AppDir { get; } = Path.Combine(AppContext.BaseDirectory, "servicebook");
+    /// <param name="userDir">ServiceBook's user folder (see <see cref="UserDirFor"/>).</param>
+    /// <param name="appDir">ServiceBook's screens; defaults to the servicebook folder next to PSA Scan.</param>
+    public ServiceBookFiles(string userDir, string? appDir = null)
+    {
+        UserDir = userDir;
+        AppDir = appDir ?? DefaultAppDir;
+    }
 
-    /// <summary>ServiceBook for Windows' app-data folder (Electron's userData for "ServiceBook").</summary>
-    public static string UserDir { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ServiceBook");
+    /// <summary>ServiceBook's screens, copied next to the PSA Scan executable.</summary>
+    public static string DefaultAppDir { get; } = Path.Combine(AppContext.BaseDirectory, "servicebook");
 
-    public static string PacksDir { get; } = Path.Combine(UserDir, "packs");
+    /// <summary>ServiceBook's own user folder for this user on this computer.</summary>
+    public static ServiceBookFiles ForCurrentUser() => new(UserDirFor(
+        CurrentOs(),
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
 
-    /// <summary>WebView2's own cache: PSA Scan's, so it never clashes with ServiceBook's.</summary>
-    public static string WebViewDataDir { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PSA Scan", "WebView2");
+    /// <summary>ServiceBook's user folder on the given system, from the home and (Windows) roaming app-data folders.</summary>
+    public static string UserDirFor(OSPlatform os, string home, string appData)
+    {
+        if (os == OSPlatform.Windows) return Path.Combine(appData, "ServiceBook");
+        if (os == OSPlatform.OSX) return Path.Combine(home, "Library", "Application Support", "ServiceBook");
+        return Path.Combine(home, ".config", "ServiceBook"); // Linux and other Unix systems
+    }
 
-    public static string Version
+    private static OSPlatform CurrentOs() =>
+        OperatingSystem.IsWindows() ? OSPlatform.Windows : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux;
+
+    public string AppDir { get; }
+
+    public string UserDir { get; }
+
+    public string PacksDir => Path.Combine(UserDir, "packs");
+
+    /// <summary>The version of ServiceBook's screens, from their VERSION file.</summary>
+    public string Version
     {
         get
         {
@@ -34,18 +58,32 @@ public static class ServiceBookFiles
         }
     }
 
-    private static string StoreFile(string name) =>
+    /// <summary>File names compare without case on Windows and macOS, with case elsewhere.</summary>
+    internal static StringComparison PathComparison =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>The full path of <paramref name="relative"/> inside <paramref name="root"/>, or null if it would land outside it.</summary>
+    internal static string? Inside(string root, string relative)
+    {
+        if (relative.Contains('\0')) return null;
+        var full = Path.GetFullPath(root);
+        var file = Path.GetFullPath(Path.Combine(full, relative.Replace('/', Path.DirectorySeparatorChar)));
+        return file.StartsWith(full + Path.DirectorySeparatorChar, PathComparison) ? file : null;
+    }
+
+    private string StoreFile(string name) =>
         Path.Combine(UserDir, Regex.Replace(name, "[^a-zA-Z0-9-]", "") + ".json");
 
     /// <summary>Same as ServiceBook's store:get: the saved JSON, or null.</summary>
-    public static JsonNode? StoreGet(string name)
+    public JsonNode? StoreGet(string name)
     {
         try { return JsonNode.Parse(File.ReadAllText(StoreFile(name))); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    /// <summary>Same as ServiceBook's store:set: written to a temporary file, then swapped in.</summary>
-    public static void StoreSet(string name, JsonNode? value)
+    /// <summary>Same as ServiceBook's store:set: written to a temporary file, then swapped in.
+    /// Plain UTF-8 (no BOM), as ServiceBook writes it, so both programs can read it.</summary>
+    public void StoreSet(string name, JsonNode? value)
     {
         var file = StoreFile(name);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -55,12 +93,11 @@ public static class ServiceBookFiles
     }
 
     /// <summary>A file from an offline model download, if that model has been downloaded.</summary>
-    public static string? PackFile(string repo, string relative)
+    public string? PackFile(string repo, string relative)
     {
         var root = Path.GetFullPath(Path.Combine(PacksDir, repo));
         if (!File.Exists(Path.Combine(root, ".complete"))) return null;
-        var file = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-        return file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(file)
-            ? file : null;
+        var file = Inside(root, relative);
+        return file is not null && File.Exists(file) ? file : null;
     }
 }

@@ -1,9 +1,9 @@
 // PSA Scan's stand-in for ServiceBook's Electron preload (windows/preload.js).
-// Injected by DocsHost before any page script runs, in every frame.
-//  - Top frame: defines window.sbHost, whose calls go to PSA Scan over chrome.webview, and
-//    window.psascan, which PSA Scan calls to open a car or search its documents.
-//  - Document frame (shared/renderer/doc.html): hides chrome.webview so the renderer talks to
-//    the ServiceBook screen through parent.postMessage, as it does in ServiceBook for Windows.
+// PSA Scan's Docs server adds it to the head of every ServiceBook page, before the page's own scripts.
+//  - Top page: defines window.sbHost, whose calls go to PSA Scan (POST /api/call), and
+//    window.psascan, which PSA Scan drives through the event stream (GET /api/events).
+//  - Frames (shared/renderer/doc.html): hides chrome.webview, if the web view has one, so the
+//    renderer talks to the ServiceBook screen through parent.postMessage.
 (function () {
   'use strict';
   if (window !== window.top) {
@@ -13,36 +13,75 @@
     }
     return;
   }
-  var webview = window.chrome && window.chrome.webview;
-  if (!webview) return;
 
   var nextId = 1;
-  var waiting = {};
   var listeners = { 'packs:state': [], 'update:state': [] };
+
   function call(method) {
     var args = Array.prototype.slice.call(arguments, 1);
-    return new Promise(function (resolve, reject) {
-      var id = nextId++;
-      waiting[id] = { resolve: resolve, reject: reject };
-      webview.postMessage({ kind: 'call', id: id, method: method, args: args });
+    var id = nextId++;
+    return fetch('/api/call', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id, method: method, args: args }),
+    }).then(function (r) {
+      if (!r.ok) throw new Error('PSA Scan said no (' + r.status + ').');
+      return r.json();
+    }).then(function (m) {
+      if (m.error) throw new Error(m.error);
+      return m.result;
     });
   }
   function on(channel) { return function (fn) { listeners[channel].push(fn); }; }
+  function emit(channel, value) {
+    (listeners[channel] || []).forEach(function (fn) { try { fn(value); } catch (err) { /* ignore */ } });
+  }
 
-  webview.addEventListener('message', function (e) {
-    var m = e.data || {};
-    if (m.kind === 'reply' && waiting[m.id]) {
-      var w = waiting[m.id];
-      delete waiting[m.id];
-      if (m.error) w.reject(new Error(m.error)); else w.resolve(m.value);
-    } else if (m.kind === 'event' && listeners[m.channel]) {
-      listeners[m.channel].forEach(function (fn) { try { fn(m.value); } catch (err) { /* ignore */ } });
-    } else if (m.kind === 'frame') {
-      // A message the document frame sent to PSA Scan instead of its parent: hand it on.
-      var frame = document.querySelector('iframe.doc-frame');
-      if (frame) window.dispatchEvent(new MessageEvent('message', { data: { sb: m.value }, source: frame.contentWindow }));
-    }
-  });
+  // ---- Printing: PSA Scan answers doc:print / doc:pdf with the page to print (the document on its
+  // own, in light colours). It's loaded out of sight and printed; "Save as PDF" is in the print dialog.
+  function docReady(frame) {
+    try {
+      var d = frame.contentDocument;
+      if (!d || d.readyState !== 'complete' || !d.querySelector('#sb-root') || d.querySelector('.sb-status')) return false;
+      return Array.prototype.every.call(d.images, function (i) { return i.complete; });
+    } catch (e) { return false; }
+  }
+  function printPage(answer) {
+    if (!answer || typeof answer.print !== 'string' || answer.print.charAt(0) !== '/') return Promise.resolve(answer);
+    return new Promise(function (resolve, reject) {
+      var frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0;';
+      frame.src = answer.print;
+      document.body.appendChild(frame);
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries++;
+        if (docReady(frame)) {
+          clearInterval(timer);
+          var w = frame.contentWindow;
+          var title = document.title;
+          try {
+            if (answer.title) { document.title = answer.title; frame.contentDocument.title = answer.title; }
+            w.focus();
+            w.print();
+          } catch (e) {
+            reject(new Error('This window can’t print.'));
+          } finally {
+            document.title = title;
+            // Some web views print in the background; give them time before the page goes.
+            setTimeout(function () { frame.remove(); }, 60000);
+          }
+          resolve(null);
+        } else if (tries > 300) { // 60 seconds
+          clearInterval(timer);
+          frame.remove();
+          reject(new Error('The document took too long to load.'));
+        }
+      }, 200);
+    });
+  }
 
   window.sbHost = {
     embedded: true,
@@ -51,8 +90,9 @@
       get: function (name) { return call('store:get', name); },
       set: function (name, value) { return call('store:set', name, value); },
     },
-    savePdf: function (o) { return call('doc:pdf', o); },
-    printDoc: function (o) { return call('doc:print', o); },
+    // There's no file to report: the user saves the PDF from the print dialog.
+    savePdf: function (o) { return call('doc:pdf', o).then(printPage).then(function () { return null; }); },
+    printDoc: function (o) { return call('doc:print', o).then(printPage); },
     packs: {
       state: function () { return call('packs:state'); },
       download: function (repo, estimate) { return call('packs:download', repo, estimate); },
@@ -89,7 +129,7 @@
       var text = (items[i].textContent || '').trim();
       if (hidden.indexOf(text) >= 0) items[i].remove();
     }
-  }).observe(document, { childList: true, subtree: true }); // document.documentElement doesn't exist yet here
+  }).observe(document, { childList: true, subtree: true }); // document.documentElement may not exist yet here
 
   // ---- Opening a car and searching it, for PSA Scan.
   var openedVin = null;
@@ -144,4 +184,21 @@
       return Promise.resolve();
     },
   };
+
+  // ---- PSA Scan's events, once ServiceBook's own scripts have started.
+  function listen() {
+    if (typeof EventSource === 'undefined') return;
+    var events = new EventSource('/api/events', { withCredentials: true });
+    events.addEventListener('packs:state', function (e) {
+      try { emit('packs:state', JSON.parse(e.data)); } catch (err) { /* ignore */ }
+    });
+    events.addEventListener('psascan:open', function (e) {
+      try {
+        var m = JSON.parse(e.data);
+        window.psascan.open(m.vin || null, m.search || null);
+      } catch (err) { /* ignore */ }
+    });
+  }
+  if (document.readyState === 'complete') listen();
+  else window.addEventListener('load', listen);
 })();

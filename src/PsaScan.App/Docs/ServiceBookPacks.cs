@@ -23,19 +23,23 @@ public sealed class ServiceBookPacks
     }
 
     private readonly HttpClient _http;
-    private readonly Action<JsonObject> _onChange;
     private readonly object _lock = new();
     private readonly Dictionary<string, Job> _jobs = new();
     private readonly Dictionary<string, string> _errors = new();
 
-    public ServiceBookPacks(HttpClient http, Action<JsonObject> onChange)
+    public ServiceBookPacks(HttpClient http, ServiceBookFiles files)
     {
         _http = http;
-        _onChange = onChange;
+        Files = files;
     }
 
-    private static string Root => ServiceBookFiles.PacksDir;
-    private static string Dir(string repo) => Path.Combine(Root, repo);
+    /// <summary>Raised (on any thread) with the new <see cref="State"/> whenever a download starts, moves on, ends or is deleted.</summary>
+    public event Action<JsonObject>? Changed;
+
+    public ServiceBookFiles Files { get; }
+
+    private string Root => Files.PacksDir;
+    private string Dir(string repo) => Path.Combine(Root, repo);
     private static bool ValidRepo(string repo) => System.Text.RegularExpressions.Regex.IsMatch(repo, "^[a-z0-9-]+$");
 
     /// <summary>English only, to save space; pictures, documents and the function tree are all kept.</summary>
@@ -76,7 +80,7 @@ public sealed class ServiceBookPacks
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
     }
 
-    private void Emit() => _onChange(State());
+    private void Emit() => Changed?.Invoke(State());
 
     public void Cancel(string repo)
     {
