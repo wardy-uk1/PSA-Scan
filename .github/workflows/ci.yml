@@ -30,11 +30,15 @@ jobs:
 
   publish:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        rid: [win-x64, linux-x64, osx-arm64, osx-x64]
+        include:
+          - { rid: win-x64, os: ubuntu-latest }
+          - { rid: linux-x64, os: ubuntu-latest }
+          - { rid: osx-arm64, os: macos-latest }
+          - { rid: osx-x64, os: macos-latest }
     steps:
       - uses: actions/checkout@v4
 
@@ -44,6 +48,15 @@ jobs:
 
       - name: Publish single-file app
         run: dotnet publish src/PsaScan.App -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/${{ matrix.rid }}
+
+      # Apple Silicon kills unsigned executables, so ad-hoc sign the main binary on the macOS runners.
+      - name: Ad-hoc sign (macOS)
+        if: startsWith(matrix.rid, 'osx-')
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          codesign --force --sign - "publish/${RID}/PsaScan"
+          codesign -v "publish/${RID}/PsaScan"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
