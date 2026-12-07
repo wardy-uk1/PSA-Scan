@@ -214,14 +214,14 @@ Alan chose: **faults + live data, plus a few extras.**
    family that can recover from an interrupted flash; per-module flash sequences
    tested on real cars first. Motivating case: a tester's SMEG iV2 head unit (CarPlay),
    though a manufacturer USB-stick update may make flashing unnecessary there.
-12. **Towing (towbar) coding — Alan's top coding priority (added 2026-12-07):** tell the
+11. **Towing (towbar) coding — Alan's top coding priority (added 2026-12-07):** tell the
    car a towbar is fitted (trailer warning, rear parking sensors off with a trailer,
    ESP trailer stability where fitted). Touches ESP/parking aid, so not a "harmless
    comfort" option: in the coding plan it comes right AFTER one safe test setting has
    proved backup/restore/verify on Alan's car, and is checked against the Launch tool.
    Alan's towbar wiring type is unknown (fitted, dedicated vs universal not known) —
    the BSI read will show the current towing setting; ask before building.
-11. **Multimedia unit coding (SMEG iV2):** first module after the BSI in the coding
+12. **Multimedia unit coding (SMEG iV2):** first module after the BSI in the coding
    plan, with a real tester car (2016 Peugeot, model to be confirmed).
 
 ## 10. Left to the builder
