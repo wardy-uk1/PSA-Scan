@@ -10,7 +10,7 @@
 
 - **Windows:** pick one of the two downloads:
   - **Installer** (`-setup.exe`): run it to install PSA Scan with a Start menu shortcut and an uninstaller. No admin rights needed.
-  - **Portable** (`-portable.zip`): unzip it anywhere and run `PsaScan.exe`. Keep the `data` folder next to it.
+  - **Portable** (`-win-x64.zip`): unzip it anywhere and run `PsaScan.exe`. Keep the `data` folder next to it.
 
   Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway".
 - **Linux:** run `chmod +x PsaScan` first, and add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`, then log out and back in) to use USB adapters.

@@ -5,13 +5,23 @@ on:
   pull_request:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)attach the zips and Windows installer to, e.g. v0.1.0-alpha"
+        required: true
 
 permissions:
   contents: write
 
 jobs:
+  # Docs server and App tests run on Linux and on Windows (as a non-admin runner user).
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -31,11 +41,14 @@ jobs:
   publish:
     needs: test
     runs-on: ${{ matrix.os }}
+    env:
+      # Release tag from whichever trigger set it (empty on push / pull_request).
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { rid: win-x64, os: ubuntu-latest }
+          - { rid: win-x64, os: windows-latest }
           - { rid: linux-x64, os: ubuntu-latest }
           - { rid: osx-arm64, os: macos-latest }
           - { rid: osx-x64, os: macos-latest }
@@ -58,20 +71,70 @@ jobs:
           codesign --force --sign - "publish/${RID}/PsaScan"
           codesign -v "publish/${RID}/PsaScan"
 
+      - name: Make the binary executable (Linux, macOS)
+        if: "!startsWith(matrix.rid, 'win-')"
+        env:
+          RID: ${{ matrix.rid }}
+        run: chmod +x "publish/${RID}/PsaScan"
+
+      # Windows only: version for the installer, portable zip, Inno Setup installer.
+      - name: Work out the version (Windows)
+        if: matrix.rid == 'win-x64'
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:TAG) { $v = $env:TAG.TrimStart('v'); $name = $env:TAG } else { $v = "0.0.0-ci.${{ github.run_number }}"; $name = $v }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "name=$name" >> $env:GITHUB_OUTPUT
+
+      - name: Build portable zip (Windows)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path "publish\win-x64\*" -DestinationPath "dist\PsaScan-${{ steps.ver.outputs.name }}-win-x64.zip"
+
+      - name: Build installer (Windows)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" "/DOutputBaseName=PsaScan-${{ steps.ver.outputs.name }}-setup" "/DSourceDir=$PWD\publish\win-x64" "/DOutputDir=$PWD\dist" installer\PsaScan.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload artifact (Windows)
+        if: matrix.rid == 'win-x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsaScan-win-x64
+          path: dist/
+
       - name: Upload artifact
+        if: matrix.rid != 'win-x64'
         uses: actions/upload-artifact@v4
         with:
           name: PsaScan-${{ matrix.rid }}
           path: publish/${{ matrix.rid }}/
 
-      - name: Attach zip to the release
-        if: github.event_name == 'release'
+      - name: Attach zip and installer to the release (Windows)
+        if: env.TAG != '' && matrix.rid == 'win-x64'
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload $env:TAG (Get-ChildItem dist\*).FullName --clobber
+        # dist\ holds PsaScan-<tag>-win-x64.zip and PsaScan-<tag>-setup.exe
+
+      - name: Attach zip to the release
+        if: env.TAG != '' && matrix.rid != 'win-x64'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RID: ${{ matrix.rid }}
         run: |
-          if [ "${RID#win-}" = "$RID" ]; then chmod +x "publish/${RID}/PsaScan"; fi
           zip_path="$PWD/PsaScan-${TAG}-${RID}.zip"
           (cd "publish/${RID}" && zip -r "$zip_path" .)
           gh release upload "$TAG" "$zip_path" --clobber

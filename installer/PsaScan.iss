@@ -4,8 +4,11 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"
 #endif
+#ifndef OutputBaseName
+  #define OutputBaseName "PsaScan-" + AppVersion + "-setup"
+#endif
 #ifndef SourceDir
-  #define SourceDir "..\publish"
+  #define SourceDir "..\publish\win-x64"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
@@ -28,7 +31,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
-OutputBaseFilename=PsaScan-{#AppVersion}-win-x64-setup
+OutputBaseFilename={#OutputBaseName}
 UninstallDisplayIcon={app}\PsaScan.exe
 LicenseFile=..\LICENSE
 Compression=lzma2
@@ -40,9 +43,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Remove old data files on upgrade so deleted or renamed files don't linger.
+; The publish folder holds PsaScan.exe plus data\ (vehicle information) and servicebook\ (Docs screens);
+; recursesubdirs above packages both.
+
+; Remove old data and Docs files on upgrade so deleted or renamed files don't linger.
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\data"
+Type: filesandordirs; Name: "{app}\servicebook"
 
 [Icons]
 Name: "{group}\PSA Scan"; Filename: "{app}\PsaScan.exe"

@@ -45,7 +45,7 @@ To build it yourself with .NET 8, for example for Windows:
 
 1. Get and run the program as described under **Platforms**. On Windows there are two downloads on the [Releases page](https://github.com/wardy-uk1/psa-scan/releases):
    - **Installer** (`...-setup.exe`): installs PSA Scan with a Start menu shortcut and an uninstaller. It installs just for you, so it doesn't need admin rights.
-   - **Portable** (`...-portable.zip`): nothing to install. Unzip it anywhere (even a USB stick) and run `PsaScan.exe`. Keep the `data` folder next to it, because the program reads its vehicle information from there.
+   - **Portable** (`...-win-x64.zip`): nothing to install. Unzip it anywhere (even a USB stick) and run `PsaScan.exe`. Keep the `data` folder next to it, because the program reads its vehicle information from there.
 2. On the **Vehicle** page, in the **Adapter type** list, choose **Simulator** to try it without a car, or pick your adapter and click **Connect**.
 
 ## Docs page (ServiceBook built in)
