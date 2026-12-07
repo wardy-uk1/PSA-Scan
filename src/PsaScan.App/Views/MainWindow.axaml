@@ -86,9 +86,10 @@
                        IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Vehicle}">
                     <views:VehiclePage DataContext="{Binding Connection}" />
                 </Panel>
-                <!-- Faults is a placeholder until it is ported. -->
-                <TextBlock x:Name="FaultsPage" Classes="pageTitle" Text="Faults"
-                           IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Faults}" />
+                <Panel x:Name="FaultsPage"
+                       IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Faults}">
+                    <views:FaultsPage DataContext="{Binding Faults}" />
+                </Panel>
                 <Panel x:Name="LogPage"
                        IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Log}">
                     <views:LogPage DataContext="{Binding Log}" />

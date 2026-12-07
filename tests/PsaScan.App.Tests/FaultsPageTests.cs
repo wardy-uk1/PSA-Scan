@@ -1,0 +1,166 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Logging;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using PsaScan.Presentation;
+using static PsaScan.App.Tests.PageTestHelpers;
+
+namespace PsaScan.App.Tests;
+
+public class FaultsPageTests
+{
+    private static async Task ScanAllAsync(ShellViewModel shell)
+    {
+        await ConnectSimulatorAsync(shell);
+        await shell.Faults.ScanAllCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static string RowText(Window window, string moduleName)
+    {
+        var row = window.GetVisualDescendants().OfType<Expander>()
+            .Single(e => e.Name == "ModuleRow" && ((ModuleRowViewModel)e.DataContext!).Name == moduleName);
+        return string.Join(" | ", row.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_ScanAll_ShowsDemoResults()
+    {
+        var shell = TestShell.Build();
+        var window = ShowWindow(shell, "Faults");
+        await ScanAllAsync(shell);
+
+        var rows = shell.Faults.Modules;
+        rows.Single(m => m.Name.Contains("Engine")).StatusText.Should().Be("1 fault(s)");
+        RowText(window, rows.Single(m => m.Name.Contains("Engine")).Name).Should().Contain("1 fault(s)").And.Contain("P2463");
+        RowText(window, rows.Single(m => m.Name.Contains("BSI")).Name).Should().Contain("No faults");
+        var abs = rows.Single(m => m.Name.Contains("ABS"));
+        RowText(window, abs.Name).Should().Contain("1 fault(s)").And.Contain("C1A02");
+        rows.Where(m => m.StatusText == "No response").Should().NotBeEmpty();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_UnverifiedTagShown()
+    {
+        var shell = TestShell.Build();
+        var window = ShowWindow(shell, "Faults");
+        await ConnectSimulatorAsync(shell);
+
+        var expanders = window.GetVisualDescendants().OfType<Expander>().Where(e => e.Name == "ModuleRow").ToList();
+        expanders.Should().HaveCount(shell.Faults.Modules.Count).And.NotBeEmpty();
+        foreach (var e in expanders)
+        {
+            var vm = (ModuleRowViewModel)e.DataContext!;
+            var tag = e.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "UnverifiedTag");
+            tag.IsEffectivelyVisible.Should().Be(vm.IsUnverified);
+        }
+        shell.Faults.Modules.Should().Contain(m => m.IsUnverified);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_ClearAll_DeclinedSendsNothing()
+    {
+        var shell = TestShell.Build();
+        var window = ShowWindow(shell, "Faults");
+        await ConnectSimulatorAsync(shell);
+
+        await shell.Faults.ClearAllCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        shell.Faults.Status.Should().Be("Nothing was cleared.");
+        shell.Log.Entries.Select(e => Convert.ToHexString(e.Data)).Should().NotContain(h => h.Contains("14FFFFFF"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_ClearAll_ConfirmedSendsClear()
+    {
+        var shell = CompositionRoot.Build(TestShell.DataRoot, new NullFileSaver(), _ => Task.FromResult(true),
+            a => a(), () => Array.Empty<string>());
+        var window = ShowWindow(shell, "Faults");
+        await ConnectSimulatorAsync(shell);
+
+        await shell.Faults.ClearAllCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        shell.Log.Entries.Select(e => Convert.ToHexString(e.Data)).Should().Contain(h => h.Contains("14FFFFFF"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Faults_Buttons_ArePresent()
+    {
+        var shell = TestShell.Build();
+        var window = ShowWindow(shell, "Faults");
+        var texts = window.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).ToList();
+        texts.Should().Contain(new[] { "Scan all", "Clear selected", "Clear all", "Save report", "Cancel" });
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_DarkTheme_ChipsUseThemeBrushes()
+    {
+        var shell = TestShell.Build();
+        var window = ShowWindow(shell, "Faults");
+        var app = Application.Current!;
+        try
+        {
+            app.RequestedThemeVariant = ThemeVariant.Dark;
+            await ScanAllAsync(shell);
+
+            var engine = shell.Faults.Modules.Single(m => m.Name.Contains("Engine"));
+            var row = window.GetVisualDescendants().OfType<Expander>()
+                .Single(e => e.Name == "ModuleRow" && ReferenceEquals(e.DataContext, engine));
+            var chip = row.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "StatusChip");
+            var text = chip.GetVisualDescendants().OfType<TextBlock>().Single();
+
+            app.TryGetResource("ChipCriticalBackgroundBrush", ThemeVariant.Dark, out var darkBg).Should().BeTrue();
+            app.TryGetResource("ChipCriticalBackgroundBrush", ThemeVariant.Light, out var lightBg).Should().BeTrue();
+            app.TryGetResource("TextPrimaryBrush", ThemeVariant.Dark, out var darkFg).Should().BeTrue();
+            app.TryGetResource("TextPrimaryBrush", ThemeVariant.Light, out var lightFg).Should().BeTrue();
+
+            ((ISolidColorBrush)chip.Background!).Color.Should().Be(((ISolidColorBrush)darkBg!).Color)
+                .And.NotBe(((ISolidColorBrush)lightBg!).Color);
+            ((ISolidColorBrush)text.Foreground!).Color.Should().Be(((ISolidColorBrush)darkFg!).Color)
+                .And.NotBe(((ISolidColorBrush)lightFg!).Color);
+        }
+        finally
+        {
+            app.RequestedThemeVariant = ThemeVariant.Default;
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_NoBindingErrors()
+    {
+        var sink = new BindingErrorSink();
+        var previous = Logger.Sink;
+        Logger.Sink = sink;
+        try
+        {
+            var shell = TestShell.Build();
+            var window = ShowWindow(shell, "Faults");
+            await ScanAllAsync(shell);
+            foreach (var e in window.GetVisualDescendants().OfType<Expander>().Where(e => e.Name == "ModuleRow"))
+                e.IsExpanded = true;
+            Dispatcher.UIThread.RunJobs();
+            var details = string.Join(" ", window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+            details.Should().Contain("P2463").And.Contain("Current");
+            Go(window, shell, "Vehicle");
+            Go(window, shell, "Faults");
+            window.Close();
+        }
+        finally
+        {
+            Logger.Sink = previous;
+        }
+        sink.Errors.Should().BeEmpty();
+    }
+}

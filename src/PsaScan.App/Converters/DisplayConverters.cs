@@ -17,6 +17,10 @@ public static class DisplayConverters
     /// <summary>True when a collection is empty (for the "no serial ports" hint; kept out of the view-model).</summary>
     public static readonly FuncValueConverter<int, bool> IsZero = new(n => n == 0);
 
+    /// <summary>Grey chip: the module has not answered (yet).</summary>
+    public static readonly FuncValueConverter<string?, bool> IsQuietStatus =
+        new(t => t is "No response" or "Waiting…");
+
     public static readonly AdapterKind[] AdapterKinds = { AdapterKind.Serial, AdapterKind.WiFi, AdapterKind.Simulator };
 
     public static readonly FuncValueConverter<AdapterKind, string> AdapterKindLabel = new(k => k switch
