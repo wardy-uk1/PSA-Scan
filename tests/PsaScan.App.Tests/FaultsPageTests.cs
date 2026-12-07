@@ -17,7 +17,7 @@ namespace PsaScan.App.Tests;
 
 public class FaultsPageTests
 {
-    private static async Task ScanAllAsync(ShellViewModel shell)
+    internal static async Task ScanAllAsync(ShellViewModel shell)
     {
         await ConnectSimulatorAsync(shell);
         await shell.Faults.ScanAllCommand.ExecuteAsync(null);
@@ -272,7 +272,7 @@ public class FaultsPageTests
         window.Close();
     }
 
-    private static void Click(Window window, Control control)
+    internal static void Click(Window window, Control control)
     {
         var centre = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
         window.MouseDown(centre, MouseButton.Left);
@@ -280,7 +280,7 @@ public class FaultsPageTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static Expander ExpandRow(Window window, ModuleRowViewModel module)
+    internal static Expander ExpandRow(Window window, ModuleRowViewModel module)
     {
         var row = window.GetVisualDescendants().OfType<Expander>()
             .Single(e => e.Name == "ModuleRow" && ReferenceEquals(e.DataContext, module));

@@ -52,11 +52,19 @@ To build it yourself with .NET 8, for example for Windows:
 
 The **Docs** page is [Citroën ServiceBook](https://github.com/wardy-uk1/Citroen-ServiceBook) running inside PSA Scan: repair procedures, parts diagrams and labour times, with search, My garage, bookmarks, printing and offline downloads.
 
+- It shows in a built-in viewer on Windows, macOS and Linux, using the system's own web engine (WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux). Where that isn't available, Docs opens in your web browser instead and the page says so. **Open in browser** at the top of the page works either way.
+  - **Linux:** the built-in viewer needs WebKitGTK, the `libwebkit2gtk-4.1` package (for example `sudo apt install libwebkit2gtk-4.1-0` on Ubuntu or Debian). Without it, Docs opens in your browser.
+  - **Windows:** the built-in viewer uses Microsoft's WebView2 Runtime, which comes with Windows 10 and 11. Without it, Docs opens in your browser.
 - After you connect, it opens the documents for your car from its VIN. The first time, pick your version (for example 1.6 HDi); it's saved in My garage, so next time it goes straight there.
-- On the **Faults** page, click a fault code (or **Repair info**) to jump to the Docs page and search your car's documents for the part involved. Citroën's documents never mention fault codes, so PSA Scan searches by part name ("wheel speed sensor", "pre-heater plug", "EGR"…), using `data/docs/search-rules.json` and each module's `docsSearch` words.
-- PSA Scan shares ServiceBook's own folder (`%APPDATA%\ServiceBook` on Windows, `~/.config/ServiceBook` on Linux (or `$XDG_CONFIG_HOME/ServiceBook`), `~/Library/Application Support/ServiceBook` on macOS), so your garage, bookmarks, service history and offline downloads are the same in both.
+- On the **Faults** page, click a fault code (or **Repair info**) to jump to the Docs page and search your car's documents for the part involved. Citroën's documents never mention fault codes, so PSA Scan searches by part name ("wheel speed sensor", "pre-heater plug", "EGR"…), using `data/docs/search-rules.json` and each module's `docsSearch` words. If Docs is open in your browser, keep that tab open: this works there too.
+- To save a document as a PDF, click Print on the document and choose **Save as PDF** (or Microsoft Print to PDF) as the printer. If printing does nothing in the built-in viewer, click **Open in browser** and print from there.
+- PSA Scan shares ServiceBook's own folder, so your garage, bookmarks, service history and offline downloads are the same in both:
+  - Windows: `%APPDATA%\ServiceBook`
+  - Linux: `~/.config/ServiceBook` (or `$XDG_CONFIG_HOME/ServiceBook`)
+  - macOS: `~/Library/Application Support/ServiceBook`
 - Documents are read from the community backup online, or from an offline download if you've made one (**Download for offline** on the car's page). PSA Scan itself contains none of Citroën's documentation.
-- It needs Microsoft's WebView2 Runtime, which comes with Windows 10 and 11. If it's missing, the page says so and links to the download.
+- The pages come from a small web server inside PSA Scan that only this computer can reach (127.0.0.1, with a random key for each run). It stops when PSA Scan closes.
+- Keep the `servicebook` folder next to the program, as with `data`.
 
 ServiceBook's screens are copied into `servicebook/` by `tools/update-servicebook.sh`; change them in the ServiceBook repository, then run the script again.
 

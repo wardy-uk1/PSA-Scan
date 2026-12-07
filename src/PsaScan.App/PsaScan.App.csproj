@@ -12,6 +12,8 @@
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    <!-- The built-in Docs viewer: the system web view (WebView2, WKWebView, WebKitGTK/WPE). MIT licence from 11.4.0. -->
+    <PackageReference Include="Avalonia.Controls.WebView" Version="11.4.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- Kestrel, for the Docs page's private web server (no http.sys, so no admin rights or URL reservations on Windows). -->

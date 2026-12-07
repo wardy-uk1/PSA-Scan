@@ -33,7 +33,7 @@ namespace PsaScan.App.Docs;
 /// Kestrel rather than HttpListener, because HttpListener on Windows goes through http.sys, which
 /// refuses ordinary users without a URL reservation.
 /// </summary>
-public sealed class DocsServer : IAsyncDisposable
+public sealed class DocsServer : IDocsServer
 {
     public const string DefaultLiveBase = "https://citroen-documentation-modern-backup.github.io/";
     private const string ShimPath = "/__psascan/sbhost.js";

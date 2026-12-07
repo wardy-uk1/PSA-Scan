@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsaScan.Presentation"
+             x:Class="PsaScan.App.Views.DocsPage"
+             x:DataType="vm:DocsViewModel">
+    <!-- DataContext: DocsViewModel (set by MainWindow). ServiceBook's screens come from PSA Scan's private
+         web server; they show in the system web view below, or in the web browser where there isn't one. -->
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="Docs" Classes="pageTitle" />
+            <Button Grid.Column="1" x:Name="OpenInBrowser" Content="Open in browser" VerticalAlignment="Top"
+                    IsEnabled="False" ToolTip.Tip="Show these documents in your web browser, e.g. to print or save a PDF" />
+        </Grid>
+        <TextBlock DockPanel.Dock="Top" x:Name="Hint" Text="{Binding Hint}" Margin="0,-6,0,8" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextSecondaryBrush}" />
+
+        <!-- Shown after a fault code was clicked -->
+        <Border DockPanel.Dock="Top" x:Name="LookupBanner" Margin="0,0,0,8" Padding="12,8" CornerRadius="8"
+                Background="{DynamicResource ChipCautionBackgroundBrush}"
+                IsVisible="{Binding Lookup, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="ClearLookup" Content="Hide" Margin="8,0,0,0"
+                        Command="{Binding ClearLookupCommand}" />
+                <TextBlock x:Name="LookupText" Text="{Binding LookupText}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+            </DockPanel>
+        </Border>
+
+        <Border CornerRadius="6" ClipToBounds="True" BorderThickness="1"
+                BorderBrush="{DynamicResource CardStrokeBrush}">
+            <Grid>
+                <!-- The built-in viewer goes here once it has shown ServiceBook's start page. -->
+                <Panel x:Name="WebHost" IsVisible="False" />
+
+                <StackPanel x:Name="Status" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520">
+                    <TextBlock x:Name="StatusText" Text="ServiceBook starts when you open this page." TextWrapping="Wrap"
+                               TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+
+                <StackPanel x:Name="Fallback" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            MaxWidth="560" Spacing="8">
+                    <TextBlock x:Name="FallbackTitle" Text="Docs open in your web browser" Classes="sectionTitle"
+                               TextAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="FallbackText" TextWrapping="Wrap" TextAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="PSA Scan can't show ServiceBook inside this window on this computer, so it has opened it in your web browser. Keep that tab open: fault codes you click on the Faults page open there. If you closed it, click Open in browser." />
+                    <TextBlock x:Name="FallbackLinuxText" TextWrapping="Wrap" TextAlignment="Center" FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="On Linux, install WebKitGTK (the libwebkit2gtk-4.1 package) and restart PSA Scan to see Docs here instead." />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DockPanel>
+</UserControl>

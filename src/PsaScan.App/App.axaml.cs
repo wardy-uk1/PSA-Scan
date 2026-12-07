@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using PsaScan.App.Docs;
 using PsaScan.App.Services;
 using PsaScan.App.Views;
 using PsaScan.Presentation;
@@ -15,6 +16,7 @@ public partial class App : Application
 {
     private ShellViewModel? _shell;
     private DialogService? _dialogs;
+    private DocsSession? _docs;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -53,13 +55,37 @@ public partial class App : Application
             return;
         }
 
-        window = new MainWindow(_shell);
+        // The Docs server starts the first time the Docs page is shown; the window stops it when it closes.
+        var docsHost = new AvaloniaDocsHost(() => window);
+        _docs = new DocsSession(() => CreateDocsServer(docsHost), docsHost, NativeDocsWebView.TryCreate);
+        window = new MainWindow(_shell, _docs);
         desktop.MainWindow = window;
         desktop.Exit += (_, _) =>
         {
             TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
             _shell?.Log.Dispose();
+            // Normally already done by the window; in case the app was shut down some other way.
+            // On the thread pool: waiting here on the UI thread for UI-thread continuations would hang.
+            try
+            {
+                if (_docs is { } docs) Task.Run(async () => await docs.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
+            }
+            catch (Exception)
+            {
+                // Closing anyway: the process ending frees the port.
+            }
         };
+    }
+
+    /// <summary>The Docs server over ServiceBook's screens (beside the executable) and this user's ServiceBook folder.</summary>
+    private static DocsServer CreateDocsServer(IDocsHost host)
+    {
+        var files = ServiceBookFiles.ForCurrentUser();
+        if (!File.Exists(Path.Combine(files.AppDir, "index.html")))
+            throw new FileNotFoundException(
+                "ServiceBook's files are missing from the servicebook folder beside PSA Scan. Reinstall PSA Scan, or unzip the whole download again.");
+        var packs = new ServiceBookPacks(DocsServer.CreateDefaultHttp(), files);
+        return new DocsServer(files.AppDir, packs, new DocsBridge(files, packs, host));
     }
 
     private static string Unexpected(Exception ex) =>

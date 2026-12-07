@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using PsaScan.App.Converters;
 using PsaScan.Core.Database;
 using System.Globalization;
@@ -41,7 +42,9 @@ public class CompositionRootTests
         }
     }
 
-    [Fact]
+    // Needs the Avalonia platform (the icons are parsed geometries): as a plain [Fact] run before any
+    // [AvaloniaFact], the converter's type initializer failed and broke every later test that shows the sidebar.
+    [AvaloniaFact]
     public void NavIcons_EveryPageHasItsOwnIcon()
     {
         var converter = new NavIconConverter();
