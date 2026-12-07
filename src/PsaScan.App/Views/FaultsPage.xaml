@@ -92,10 +92,13 @@
                 </DataGrid.Style>
                 <DataGrid.Columns>
                     <!-- Tick box for Clear selected -->
-                    <DataGridTemplateColumn Header="" Width="48">
+                    <!-- WPF-UI's CheckBox style has MinWidth 120 for its label, which clipped the box
+                         in this narrow column; MinWidth/Padding 0 shows just the square. -->
+                    <DataGridTemplateColumn Header="" Width="52">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          MinWidth="0" Padding="0" Margin="0"
                                           ToolTip="Include this module in Clear selected"
                                           IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             </DataTemplate>
