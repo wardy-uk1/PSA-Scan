@@ -1,6 +1,6 @@
 # PSA Scan
 
-PSA Scan is a free, open-source diagnostic tool for Windows, in the spirit of FORScan but for Citroën/Peugeot (PSA) cars. It talks to your car through a cheap OBD adapter and shows you, in plain English, what is wrong. It is licensed under GPL-3.0. "PSA Scan" is a working name and may change.
+PSA Scan is a free, open-source diagnostic tool for Windows, Linux and macOS, in the spirit of FORScan but for Citroën/Peugeot (PSA) cars. It talks to your car through a cheap OBD adapter and shows you, in plain English, what is wrong. It is licensed under GPL-3.0. "PSA Scan" is a working name and may change.
 
 ## Current status
 
@@ -18,8 +18,8 @@ Coding, adaptations and other write features do not exist yet.
 
 ## Supported adapters
 
-- ELM327 over USB.
-- ELM327 over Bluetooth (as a COM port).
+- ELM327 over USB (a serial port).
+- ELM327 over Bluetooth (as a serial port).
 - ELM327 over Wi-Fi.
 - J2534 pass-through adapters are planned, but not supported yet.
 
@@ -27,14 +27,23 @@ Many cheap ELM327 clones are unreliable. Reading faults and the VIN works even o
 
 USB and Bluetooth adapters connect at 38400 baud by default; pick 115200 under **Speed (baud)** on the Vehicle page if yours does not answer.
 
+## Platforms
+
+PSA Scan runs on Windows, Linux and macOS. Download the build for your system from the latest CI run on GitHub and unzip it. Keep the `data` folder next to the program, because it reads its vehicle information from there.
+
+- **Windows:** run `PsaScan.exe`. Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway". USB and Bluetooth adapters appear as COM ports (for example `COM3`).
+- **Linux:** make the file runnable with `chmod +x PsaScan`, then run `./PsaScan`. To use a USB or Bluetooth serial adapter, add yourself to the `dialout` group with `sudo usermod -aG dialout $USER`, then log out and back in. Ports look like `/dev/ttyUSB0`.
+- **macOS:** the first time, right-click `PsaScan` and choose Open. Ports look like `/dev/tty.usbserial-…`.
+- **J2534 is Windows-only for now.**
+
+To build it yourself with .NET 8, for example for Windows:
+`dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish`
+(use `linux-x64`, `osx-x64` or `osx-arm64` for the other systems).
+
 ## Getting started
 
-1. Get the program, either:
-   - download the `PsaScan-win-x64` artifact from the latest CI run on GitHub and unzip it, or
-   - build it yourself on Windows with .NET 8:
-     `dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish`
-2. Run `PsaScan.exe`. Keep the `data` folder next to it, because the program reads its vehicle information from there.
-3. On the **Vehicle** page, in the **Adapter type** list, choose **Simulator** to try it without a car, or pick your adapter and click **Connect**.
+1. Get and run the program as described under **Platforms**.
+2. On the **Vehicle** page, in the **Adapter type** list, choose **Simulator** to try it without a car, or pick your adapter and click **Connect**.
 
 ## Safety notes
 
@@ -96,7 +105,7 @@ dotnet test tests/PsaScan.Core.Tests
 dotnet test tests/PsaScan.Presentation.Tests
 ```
 
-The core logic and tests build on any system with the .NET 8 SDK. The WPF app (`src/PsaScan.App`) needs Windows to run.
+The core logic and tests build on any system with the .NET 8 SDK. The app (`src/PsaScan.App`) is built with Avalonia and runs on Windows, Linux and macOS. The whole solution builds and tests on Linux with `dotnet build PsaScan.sln && dotnet test PsaScan.sln`.
 
 ## Credits
 

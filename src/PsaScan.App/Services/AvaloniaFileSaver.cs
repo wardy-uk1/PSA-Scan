@@ -34,9 +34,15 @@ public sealed class AvaloniaFileSaver : IFileSaver
 
         // Write errors propagate: the view-models catch them and show "Could not save …: reason".
         await using var stream = await file.OpenWriteAsync();
-        if (stream.CanSeek) stream.SetLength(0);
-        await using var writer = new StreamWriter(stream, new UTF8Encoding(true));
-        await writer.WriteAsync(content);
+        await WriteTextAsync(stream, content);
         return true;
+    }
+
+    /// <summary>Replaces the stream's contents with the text as UTF-8 with a BOM.</summary>
+    public static async Task WriteTextAsync(Stream stream, string content)
+    {
+        if (stream.CanSeek) stream.SetLength(0);
+        await using var writer = new StreamWriter(stream, new UTF8Encoding(true), leaveOpen: true);
+        await writer.WriteAsync(content);
     }
 }

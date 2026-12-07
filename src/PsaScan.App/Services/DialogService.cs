@@ -8,13 +8,20 @@ namespace PsaScan.App.Services;
 public sealed class DialogService
 {
     private readonly Func<Window?> _owner;
+    private readonly Func<string, ConfirmDialog.Kind, Task<bool>> _show;
     private bool _errorOpen;
 
-    public DialogService(Func<Window?> owner) => _owner = owner;
+    /// <param name="owner">The window to show boxes over, or null when none is open.</param>
+    /// <param name="show">Shows one box and returns its result; tests pass their own, the app uses real dialogs.</param>
+    public DialogService(Func<Window?> owner, Func<string, ConfirmDialog.Kind, Task<bool>>? show = null)
+    {
+        _owner = owner;
+        _show = show ?? ((message, kind) => ShowDialogAsync(new ConfirmDialog(message, kind)));
+    }
 
     /// <summary>Asks a Yes/No question. True only if the user picks Yes.</summary>
     public Task<bool> ConfirmAsync(string message) =>
-        ShowAsync(new ConfirmDialog(message, ConfirmDialog.Kind.YesNo));
+        _show(message, ConfirmDialog.Kind.YesNo);
 
     /// <summary>
     /// Shows an error with an OK button. While one error box is open, further errors are only
@@ -30,7 +37,7 @@ public sealed class DialogService
         _errorOpen = true;
         try
         {
-            await ShowAsync(new ConfirmDialog(message, ConfirmDialog.Kind.Error));
+            await _show(message, ConfirmDialog.Kind.Error);
         }
         finally
         {
@@ -38,7 +45,7 @@ public sealed class DialogService
         }
     }
 
-    private async Task<bool> ShowAsync(ConfirmDialog dialog)
+    private async Task<bool> ShowDialogAsync(ConfirmDialog dialog)
     {
         var owner = _owner();
         if (owner is { IsVisible: true })

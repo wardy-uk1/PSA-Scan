@@ -4,8 +4,12 @@
 
 **First car:** Citroën C4 Picasso II (B78). Module data is **unverified** until it has been checked on real cars.
 
-**How to use:** download the zip below, unzip it and run `PsaScan.exe`. Keep the `data` folder next to it. Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway".
+**Platforms:** downloads are available for Windows, Linux and macOS. Unzip the one for your system and keep the `data` folder next to the program.
+
+- **Windows:** run `PsaScan.exe`. Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway".
+- **Linux:** run `chmod +x PsaScan` first, and add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`, then log out and back in) to use USB adapters.
+- **macOS:** the first time, right-click `PsaScan` and choose Open.
 
 **Testers:** with the ignition on, run *Scan all*, then *Save report* and *Save log*, and send both files to the developer.
 
-Read-only apart from clearing codes. Coding, service functions and J2534 support are on the roadmap.
+Read-only apart from clearing codes. Coding, service functions and J2534 support (Windows-only for now) are on the roadmap.
