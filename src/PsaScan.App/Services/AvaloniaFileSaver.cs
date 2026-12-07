@@ -1,0 +1,42 @@
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+using PsaScan.Presentation;
+
+namespace PsaScan.App.Services;
+
+/// <summary>Asks where to save with the system save dialog and writes the text as UTF-8 with a BOM.</summary>
+public sealed class AvaloniaFileSaver : IFileSaver
+{
+    private readonly Func<TopLevel?> _owner;
+
+    public AvaloniaFileSaver(Func<TopLevel?> owner) => _owner = owner;
+
+    public async Task<bool> SaveTextAsync(string suggestedFileName, string content)
+    {
+        var top = _owner() ?? throw new InvalidOperationException("The main window is not open.");
+        var extension = Path.GetExtension(suggestedFileName);
+        var isJson = extension.Equals(".json", StringComparison.OrdinalIgnoreCase);
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            SuggestedFileName = suggestedFileName,
+            DefaultExtension = extension.TrimStart('.'),
+            ShowOverwritePrompt = true,
+            FileTypeChoices = new[]
+            {
+                isJson
+                    ? new FilePickerFileType("JSON files") { Patterns = new[] { "*.json" } }
+                    : new FilePickerFileType("Text files") { Patterns = new[] { "*.txt" } },
+                new FilePickerFileType("All files") { Patterns = new[] { "*" } },
+            },
+        });
+        if (file is null) return false;
+
+        // Write errors propagate: the view-models catch them and show "Could not save …: reason".
+        await using var stream = await file.OpenWriteAsync();
+        if (stream.CanSeek) stream.SetLength(0);
+        await using var writer = new StreamWriter(stream, new UTF8Encoding(true));
+        await writer.WriteAsync(content);
+        return true;
+    }
+}

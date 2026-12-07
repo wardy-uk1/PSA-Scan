@@ -123,7 +123,7 @@ public sealed class Rig : IDisposable
         });
         Action<Action> dispatch = a => a();
         Connection = new ConnectionViewModel(Database, Log, f, () => new[] { "COM3", "COM4" });
-        Faults = new FaultsViewModel(Connection, Catalog, Saver, s => { Confirms.Add(s); return ConfirmAnswer; }, dispatch);
+        Faults = new FaultsViewModel(Connection, Catalog, Saver, s => { Confirms.Add(s); return Task.FromResult(ConfirmAnswer); }, dispatch);
         LogVm = new LogViewModel(Log, Saver, dispatch);
     }
 

@@ -24,7 +24,7 @@ public class DemoRecordingTests
         {
             AdapterKind = AdapterKind.Simulator,
         };
-        var faults = new FaultsViewModel(connection, catalog, new FakeFileSaver(), _ => true, a => a());
+        var faults = new FaultsViewModel(connection, catalog, new FakeFileSaver(), _ => Task.FromResult(true), a => a());
         return (connection, faults);
     }
 
