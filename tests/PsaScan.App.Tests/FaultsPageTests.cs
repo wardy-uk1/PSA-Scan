@@ -1,6 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using PsaScan.Core.Transport;
+using PsaScan.Core.Transport.Simulator;
 using Avalonia.Logging;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -162,5 +166,97 @@ public class FaultsPageTests
             Logger.Sink = previous;
         }
         sink.Errors.Should().BeEmpty();
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_TickEngineThenClearSelected_SendsClearOnlyToEngine()
+    {
+        var shell = CompositionRoot.Build(TestShell.DataRoot, new NullFileSaver(), _ => Task.FromResult(true),
+            a => a(), () => Array.Empty<string>());
+        var window = ShowWindow(shell, "Faults");
+        await ScanAllAsync(shell);
+
+        var engine = shell.Faults.Modules.Single(m => m.Name.Contains("Engine"));
+        var row = window.GetVisualDescendants().OfType<Expander>()
+            .Single(e => e.Name == "ModuleRow" && ReferenceEquals(e.DataContext, engine));
+        var box = row.GetVisualDescendants().OfType<CheckBox>().Single();
+        var expandedBefore = row.IsExpanded;
+
+        var centre = box.TranslatePoint(new Point(box.Bounds.Width / 2, box.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(centre, MouseButton.Left);
+        window.MouseUp(centre, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        engine.IsSelected.Should().BeTrue();
+        row.IsExpanded.Should().Be(expandedBefore);
+        shell.Faults.Modules.Where(m => m.IsSelected).Should().ContainSingle();
+
+        var before = shell.Log.Entries.Count;
+        await shell.Faults.ClearSelectedCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        var requests = shell.Log.Entries.Skip(before)
+            .Where(e => e.Direction == PsaScan.Core.Logging.TrafficDirection.Request).ToList();
+        var clears = requests.Where(e => Convert.ToHexString(e.Data).Contains("14FFFFFF")).ToList();
+        clears.Should().NotBeEmpty();
+        clears.Select(e => e.CanId).Distinct().Should().Equal(engine.Module.RequestId);
+        window.Close();
+    }
+
+    /// <summary>Simulator that stops answering (until cancelled) once <see cref="Hold"/> is set.</summary>
+    private sealed class GatedChannel : IDiagnosticChannel
+    {
+        private readonly SimulatorChannel _inner;
+        public volatile bool Hold;
+        public GatedChannel(SimulatorChannel inner) => _inner = inner;
+        public string Description => _inner.Description;
+        public bool IsOpen => _inner.IsOpen;
+        public Task OpenAsync(CancellationToken ct) => _inner.OpenAsync(ct);
+        public ValueTask DisposeAsync() => _inner.DisposeAsync();
+        public async Task<byte[]> SendAsync(ushort requestId, ushort responseId, byte[] request, TimeSpan timeout, CancellationToken ct)
+        {
+            if (Hold) await Task.Delay(Timeout.Infinite, ct);
+            return await _inner.SendAsync(requestId, responseId, request, timeout, ct);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_Cancel_DisabledWhenIdle_EndsScan_AndScanWorksAgain()
+    {
+        GatedChannel? gate = null;
+        var inner = CompositionRoot.DefaultChannelFactory(TestShell.DataRoot);
+        var shell = CompositionRoot.Build(TestShell.DataRoot, new NullFileSaver(), _ => Task.FromResult(false),
+            a => Dispatcher.UIThread.Post(a), () => Array.Empty<string>(),   // like the real app: marshal to the UI thread
+            s => gate = new GatedChannel((SimulatorChannel)inner(s)));
+        var window = ShowWindow(shell, "Faults");
+        await ConnectSimulatorAsync(shell);
+        var cancel = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Cancel");
+        var scan = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Scan all");
+
+        cancel.IsEffectivelyEnabled.Should().BeFalse();
+        scan.IsEffectivelyEnabled.Should().BeTrue();
+
+        gate!.Hold = true;
+        var running = shell.Faults.ScanAllCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        shell.Faults.IsBusy.Should().BeTrue();
+        cancel.IsEffectivelyEnabled.Should().BeTrue();
+        scan.IsEffectivelyEnabled.Should().BeFalse();
+
+        cancel.Command!.Execute(null);
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        Dispatcher.UIThread.RunJobs();
+
+        shell.Faults.Status.Should().Be("Cancelled");
+        shell.Faults.IsBusy.Should().BeFalse();
+        cancel.IsEffectivelyEnabled.Should().BeFalse();
+        scan.IsEffectivelyEnabled.Should().BeTrue();
+
+        gate.Hold = false;
+        await shell.Faults.ScanAllCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        shell.Faults.Status.Should().StartWith("Scan finished");
+        shell.Faults.Modules.Single(m => m.Name.Contains("Engine")).StatusText.Should().Be("1 fault(s)");
+        window.Close();
     }
 }
