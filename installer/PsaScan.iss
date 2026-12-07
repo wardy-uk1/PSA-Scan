@@ -1,11 +1,11 @@
 ; Inno Setup script for the PSA Scan Windows installer.
-; Built by CI: iscc /DAppVersion=<version> /DSourceDir=<publish folder> /DOutputDir=<folder> installer\PsaScan.iss
+; Built by CI: iscc /DAppVersion=<version> /DOutputBaseName=<file name without .exe> /DSourceDir=<publish folder> /DOutputDir=<folder> installer\PsaScan.iss
 
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"
 #endif
 #ifndef OutputBaseName
-  #define OutputBaseName "PsaScan-" + AppVersion + "-setup"
+  #define OutputBaseName "PsaScan-{#AppVersion}-setup"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\publish\win-x64"

@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 jobs:
-  # Docs server and App tests run on Linux and on Windows (as a non-admin runner user).
+  # Docs server and App tests run on Linux and on Windows (the Windows leg checks that the app and the Docs server work on Windows).
   test:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -53,7 +53,22 @@ jobs:
           - { rid: osx-arm64, os: macos-latest }
           - { rid: osx-x64, os: macos-latest }
     steps:
+      - name: Check the release exists
+        if: env.TAG != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null; then
+            echo "::error::No release found for tag '$TAG'. Create the release first, then re-run."
+            exit 1
+          fi
+
+      # Build the tagged source, so a manual dispatch never replaces release assets with other code.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG != '' && format('refs/tags/{0}', env.TAG) || github.ref }}
 
       - uses: actions/setup-dotnet@v4
         with:
