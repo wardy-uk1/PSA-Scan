@@ -236,9 +236,19 @@ Alan chose: **faults + live data, plus a few extras.**
      identical on every OS — its own hardware project and plan.
    Windows keeps standard J2534 through the vendor drivers. The reliability test and
    write gate apply to every adapter type.
-15. **Build order now:** Avalonia switch → J2534 (Windows) → live data → coding (safe test
+15. **Multiple languages (added 2026-12-07 at Alan's request):** the app in languages other
+   than English. All on-screen text goes into resource files (no hard-coded strings), with a
+   language picker in Settings that defaults to the system language. Fault-code
+   descriptions, reading names and coding option names in the car data files get
+   per-language text, falling back to English when a translation is missing. Testers and
+   contributors can add a language by translating the files, with a short guide in the
+   repo. Which languages come first is still to be decided with Alan (French is the obvious
+   candidate given PSA's home market).
+16. **Build order now:** Avalonia switch → J2534 (Windows) → live data → coding (safe test
    setting, then towing, then SMEG) → service functions → SocketCAN / direct-USB adapter →
-   ESP32 adapter → Docs tab → actuator tests → flashing (later).
+   ESP32 adapter → Docs tab → actuator tests → languages → flashing (later). Moving
+   on-screen text into resource files can happen any time new screens are built, so the
+   translation step later is just adding languages.
 
 ## 10. Left to the builder
 
