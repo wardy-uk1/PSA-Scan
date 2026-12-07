@@ -242,8 +242,8 @@ Alan chose: **faults + live data, plus a few extras.**
    descriptions, reading names and coding option names in the car data files get
    per-language text, falling back to English when a translation is missing. Testers and
    contributors can add a language by translating the files, with a short guide in the
-   repo. Which languages come first is still to be decided with Alan (French is the obvious
-   candidate given PSA's home market).
+   repo. First languages after English (Alan's choice): French, Spanish, Portuguese and
+   Hindi, plus any other language a tester or contributor volunteers to translate.
 16. **Build order now:** Avalonia switch → J2534 (Windows) → live data → coding (safe test
    setting, then towing, then SMEG) → service functions → SocketCAN / direct-USB adapter →
    ESP32 adapter → Docs tab → actuator tests → languages → flashing (later). Moving
