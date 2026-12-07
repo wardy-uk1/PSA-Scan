@@ -32,6 +32,18 @@ public class FaultsPageTests
     }
 
     [AvaloniaFact]
+    public void Faults_ShowsColumnHeader()
+    {
+        var shell = TestShell.Build();
+        var window = ShowWindow(shell, "Faults");
+
+        var header = window.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "ColumnHeader");
+        header.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)
+            .Should().Equal("Module", "Status", "Codes");
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Faults_ScanAll_ShowsDemoResults()
     {
         var shell = TestShell.Build();

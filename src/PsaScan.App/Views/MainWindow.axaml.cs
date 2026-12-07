@@ -39,8 +39,9 @@ public partial class MainWindow : Window
         try
         {
             var close = shell.Connection.CloseConnectionAsync();
+            // Always observe a fault, even one that happens after the timeout (or before we get here).
+            _ = close.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             await Task.WhenAny(close, Task.Delay(CloseTimeout));
-            if (!close.IsCompleted) _ = close.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
         }
         catch (Exception)
         {

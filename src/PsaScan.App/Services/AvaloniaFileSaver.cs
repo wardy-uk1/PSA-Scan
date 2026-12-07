@@ -17,7 +17,7 @@ public sealed class AvaloniaFileSaver : IFileSaver
         var top = _owner() ?? throw new InvalidOperationException("The main window is not open.");
         var extension = Path.GetExtension(suggestedFileName);
         var isJson = extension.Equals(".json", StringComparison.OrdinalIgnoreCase);
-        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var picked = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             SuggestedFileName = suggestedFileName,
             DefaultExtension = extension.TrimStart('.'),
@@ -30,7 +30,8 @@ public sealed class AvaloniaFileSaver : IFileSaver
                 new FilePickerFileType("All files") { Patterns = new[] { "*" } },
             },
         });
-        if (file is null) return false;
+        if (picked is null) return false;
+        using var file = picked;
 
         // Write errors propagate: the view-models catch them and show "Could not save …: reason".
         await using var stream = await file.OpenWriteAsync();

@@ -29,6 +29,11 @@
         <Style Selector="Border.faultTag.current">
             <Setter Property="Background" Value="{DynamicResource ChipCriticalBackgroundBrush}" />
         </Style>
+        <Style Selector="TextBlock.columnHeader">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
         <Style Selector="Expander.moduleRow">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -47,6 +52,13 @@
             <Button Content="Save report" Command="{Binding SaveReportCommand}" Margin="0,0,8,8" MinWidth="110" />
             <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,8" MinWidth="110" />
         </WrapPanel>
+
+        <!-- Column headings: same widths as the module rows below -->
+        <Grid x:Name="ColumnHeader" DockPanel.Dock="Top" ColumnDefinitions="40,2*,2*,3*" Margin="12,0,32,4">
+            <TextBlock Grid.Column="1" Text="Module" Classes="columnHeader" />
+            <TextBlock Grid.Column="2" Text="Status" Classes="columnHeader" />
+            <TextBlock Grid.Column="3" Text="Codes" Classes="columnHeader" />
+        </Grid>
 
         <!-- ===== Progress and status ===== -->
         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
