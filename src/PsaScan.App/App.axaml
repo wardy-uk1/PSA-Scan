@@ -16,6 +16,7 @@
                     <SolidColorBrush x:Key="ChipNeutralBrush" Color="#8A8A8A" />
                     <SolidColorBrush x:Key="ChipSuccessBackgroundBrush" Color="#DFF6DD" />
                     <SolidColorBrush x:Key="ChipSuccessBrush" Color="#0F7B0F" />
+                    <SolidColorBrush x:Key="CriticalBrush" Color="#C42B1C" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFFFF" />
@@ -26,6 +27,7 @@
                     <SolidColorBrush x:Key="ChipNeutralBrush" Color="#9D9D9D" />
                     <SolidColorBrush x:Key="ChipSuccessBackgroundBrush" Color="#393D1B" />
                     <SolidColorBrush x:Key="ChipSuccessBrush" Color="#6CCB5F" />
+                    <SolidColorBrush x:Key="CriticalBrush" Color="#FF99A4" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 

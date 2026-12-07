@@ -82,13 +82,17 @@
                 Background="{DynamicResource CardBackgroundBrush}"
                 BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="1">
             <Grid>
-                <!-- Vehicle, Faults and Log pages are placeholders until they are ported. -->
-                <TextBlock x:Name="VehiclePage" Classes="pageTitle" Text="Vehicle"
-                           IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Vehicle}" />
+                <Panel x:Name="VehiclePage"
+                       IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Vehicle}">
+                    <views:VehiclePage DataContext="{Binding Connection}" />
+                </Panel>
+                <!-- Faults is a placeholder until it is ported. -->
                 <TextBlock x:Name="FaultsPage" Classes="pageTitle" Text="Faults"
                            IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Faults}" />
-                <TextBlock x:Name="LogPage" Classes="pageTitle" Text="Log"
-                           IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Log}" />
+                <Panel x:Name="LogPage"
+                       IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Log}">
+                    <views:LogPage DataContext="{Binding Log}" />
+                </Panel>
                 <views:SettingsPage x:Name="SettingsPage"
                                     IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Settings}" />
             </Grid>
