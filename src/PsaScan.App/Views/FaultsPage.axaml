@@ -34,6 +34,17 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         </Style>
+        <!-- Fault code shown as a link: a borderless button with just the underlined code. -->
+        <Style Selector="Button.codeLink">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+        <Style Selector="Button.codeLink:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
         <Style Selector="Expander.moduleRow">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -65,7 +76,7 @@
             <ProgressBar x:Name="BusyBar" Height="4" IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
             <TextBlock x:Name="StatusText" Text="{Binding Status}" Classes="statusLine" />
             <TextBlock Classes="statusLine" FontSize="12"
-                       Text="Tick modules to use Clear selected. Click a row to see its fault codes. Modules tagged &quot;unverified&quot; have not been checked on a real car yet." />
+                       Text="Tick modules to use Clear selected. Click a row to see its fault codes, then click a code for its repair information. Modules tagged &quot;unverified&quot; have not been checked on a real car yet." />
         </StackPanel>
 
         <Grid>
@@ -131,14 +142,25 @@
                                 </Expander.Header>
 
                                 <!-- Expanded row: one line per fault -->
-                                <ItemsControl ItemsSource="{Binding Faults}" Margin="40,2,12,6">
+                                <ItemsControl x:Name="FaultList" ItemsSource="{Binding Faults}" Margin="40,2,12,6">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="scan:ScannedFault">
                                             <DockPanel Margin="0,4">
-                                                <TextBlock DockPanel.Dock="Left" Width="70" Text="{Binding Dtc.Code}"
-                                                           FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"
-                                                           VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <!-- The code is a link: it opens the workshop documents on the Docs page. -->
+                                                <Button x:Name="CodeLink" Classes="codeLink" DockPanel.Dock="Left" Width="70"
+                                                        VerticalAlignment="Center"
+                                                        ToolTip.Tip="Open the workshop documents for this fault"
+                                                        Command="{Binding $parent[ItemsControl].((vm:ModuleRowViewModel)DataContext).OpenDocsCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <TextBlock Text="{Binding Dtc.Code}" TextDecorations="Underline"
+                                                               FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource SystemControlHighlightAccentBrush}" />
+                                                </Button>
+                                                <Button x:Name="RepairInfo" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,2" FontSize="12"
+                                                        Content="Repair info" VerticalAlignment="Center"
+                                                        ToolTip.Tip="Open the workshop documents for this fault on the Docs page"
+                                                        Command="{Binding $parent[ItemsControl].((vm:ModuleRowViewModel)DataContext).OpenDocsCommand}"
+                                                        CommandParameter="{Binding}" />
                                                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                                                     <Border Classes="chip faultTag current" Margin="0,0,6,0"
                                                             ToolTip.Tip="The fault is present right now."

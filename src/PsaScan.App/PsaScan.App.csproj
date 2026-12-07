@@ -19,5 +19,13 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\data\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" LinkBase="data" />
+    <!-- ServiceBook's screens (copied by tools/update-servicebook.sh) and PSA Scan's bridge for them. -->
+    <None Include="..\..\servicebook\**" Exclude="..\..\servicebook\SOURCE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" LinkBase="servicebook" />
+    <EmbeddedResource Include="Docs\sbhost.js" LogicalName="PsaScan.App.Docs.sbhost.js" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Master's WebView2 bridge: kept for reference, not built, until the Docs page is rebuilt for Avalonia. -->
+    <Compile Remove="Docs\SbScheme.cs" />
+    <Compile Remove="Docs\DocsBridge.cs" />
   </ItemGroup>
 </Project>

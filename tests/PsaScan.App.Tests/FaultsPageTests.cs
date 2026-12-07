@@ -271,4 +271,75 @@ public class FaultsPageTests
         shell.Faults.Modules.Single(m => m.Name.Contains("Engine")).StatusText.Should().Be("1 fault(s)");
         window.Close();
     }
+
+    private static void Click(Window window, Control control)
+    {
+        var centre = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(centre, MouseButton.Left);
+        window.MouseUp(centre, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static Expander ExpandRow(Window window, ModuleRowViewModel module)
+    {
+        var row = window.GetVisualDescendants().OfType<Expander>()
+            .Single(e => e.Name == "ModuleRow" && ReferenceEquals(e.DataContext, module));
+        row.IsExpanded = true;
+        Dispatcher.UIThread.RunJobs();
+        return row;
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_RepairInfo_OnEngineRow_OpensDocsPage()
+    {
+        var sink = new BindingErrorSink();
+        var previous = Logger.Sink;
+        Logger.Sink = sink;
+        try
+        {
+            var shell = TestShell.Build();
+            var window = ShowWindow(shell, "Faults");
+            await ScanAllAsync(shell);
+            var engine = shell.Faults.Modules.Single(m => m.Name.Contains("Engine"));
+            var row = ExpandRow(window, engine);
+
+            var button = row.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "RepairInfo");
+            button.Content.Should().Be("Repair info");
+            Click(window, button);
+
+            shell.SelectedNav.Title.Should().Be("Docs");
+            Find<Panel>(window, "DocsPage").IsEffectivelyVisible.Should().BeTrue();
+            Find<Panel>(window, "FaultsPage").IsEffectivelyVisible.Should().BeFalse();
+            shell.Docs.Lookup.Should().NotBeNull();
+            shell.Docs.Lookup!.Code.Should().Be("P2463");
+            shell.Docs.Lookup.ModuleName.Should().Be(engine.Name);
+            // From data/docs/search-rules.json ("particulate" -> "particle filter"): the composition root loaded the rules.
+            shell.Docs.Lookup.SearchText.Should().Be("particle filter");
+            window.Close();
+        }
+        finally
+        {
+            Logger.Sink = previous;
+        }
+        sink.Errors.Should().BeEmpty();
+    }
+
+    [AvaloniaFact]
+    public async Task Faults_CodeLink_OpensDocsPageForThatCode()
+    {
+        var shell = TestShell.Build();
+        var window = ShowWindow(shell, "Faults");
+        await ScanAllAsync(shell);
+        var abs = shell.Faults.Modules.Single(m => m.Name.Contains("ABS"));
+        var row = ExpandRow(window, abs);
+
+        var link = row.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CodeLink");
+        link.GetVisualDescendants().OfType<TextBlock>().Single().Text.Should().Be("C1A02");
+        Click(window, link);
+
+        shell.SelectedNav.Title.Should().Be("Docs");
+        shell.Docs.Lookup!.Code.Should().Be("C1A02");
+        shell.Docs.Lookup.ModuleName.Should().Be(abs.Name);
+        window.Close();
+    }
 }

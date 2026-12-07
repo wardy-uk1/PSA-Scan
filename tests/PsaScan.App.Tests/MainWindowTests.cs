@@ -30,11 +30,25 @@ public class MainWindowTests
         var nav = Find<ListBox>(window, "NavList");
 
         var titles = nav.Items.Cast<NavItem>().Select(n => n.Title);
-        titles.Should().Equal("Vehicle", "Faults", "Live data", "Coding", "Service", "Log", "Settings");
+        titles.Should().Equal("Vehicle", "Faults", "Live data", "Coding", "Service", "Docs", "Log", "Settings");
 
         var enabled = Enumerable.Range(0, nav.ItemCount)
             .Select(i => nav.ContainerFromIndex(i)!.IsEnabled).ToList();
-        enabled.Should().Equal(true, true, false, false, false, true, true);
+        enabled.Should().Equal(true, true, false, false, false, true, true, true);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void MainWindow_DocsPage_ShowsPlaceholder()
+    {
+        var shell = TestShell.Build();
+        var window = ShowWindow(shell);
+        shell.SelectedNav = shell.NavItems.Single(n => n.Title == "Docs");
+        Dispatcher.UIThread.RunJobs();
+
+        var page = Find<Panel>(window, "DocsPage");
+        page.IsEffectivelyVisible.Should().BeTrue();
+        page.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Should().Contain("Docs");
         window.Close();
     }
 

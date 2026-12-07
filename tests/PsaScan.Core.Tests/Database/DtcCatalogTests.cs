@@ -46,4 +46,49 @@ public class DtcCatalogTests
     {
         DtcCatalog.Load(Generic).Describe(D(code), Module(new())).Should().NotBe("No description yet");
     }
+
+    private static string Folder => Path.Combine(AppContext.BaseDirectory, "data", "dtc");
+
+    [Fact]
+    public void LoadFolder_ReadsEveryFile_GenericFirst()
+    {
+        var catalog = DtcCatalog.LoadFolder(Folder);
+        catalog.Count.Should().BeGreaterThan(600);
+        // generic.json's own wording wins over the larger lists
+        catalog.Describe(D("P0087"), Module(new())).Should().Be("Fuel rail pressure too low");
+        catalog.Describe(D("P0335"), Module(new())).Should().Contain("Crankshaft");
+        catalog.Describe(D("U0121"), Module(new())).Should().Contain("ABS");
+        catalog.Describe(D("C0035"), Module(new())).Should().Contain("wheel speed");
+    }
+
+    [Fact]
+    public void LoadFolder_AcceptsPlainAndWrappedFiles()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "psa-dtc-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "generic.json"), "{\"P0001\":\"From generic\"}");
+            File.WriteAllText(Path.Combine(dir, "a-more.json"), "{\"source\":\"test\",\"codes\":{\"P0001\":\"Loses\",\"P0002\":\"From more\"}}");
+            var catalog = DtcCatalog.LoadFolder(dir);
+            catalog.Describe(D("P0001"), Module(new())).Should().Be("From generic");
+            catalog.Describe(D("p0002"), Module(new())).Should().Be("From more");
+            catalog.Count.Should().Be(2);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void LoadFolder_BadJson_NamesTheFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "psa-dtc-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "broken.json"), "{ nope");
+            var act = () => DtcCatalog.LoadFolder(dir);
+            act.Should().Throw<DatabaseException>().WithMessage("*broken.json*");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

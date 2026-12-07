@@ -90,6 +90,11 @@
                        IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Faults}">
                     <views:FaultsPage DataContext="{Binding Faults}" />
                 </Panel>
+                <Panel x:Name="DocsPage"
+                       IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Docs}">
+                    <!-- Placeholder until the ServiceBook viewer is rebuilt for Avalonia. -->
+                    <TextBlock Text="Docs" Classes="pageTitle" DataContext="{Binding Docs}" />
+                </Panel>
                 <Panel x:Name="LogPage"
                        IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Log}">
                     <views:LogPage DataContext="{Binding Log}" />

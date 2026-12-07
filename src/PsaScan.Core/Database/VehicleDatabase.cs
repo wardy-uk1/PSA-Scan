@@ -72,7 +72,8 @@ public class VehicleDatabase
         var resp = ParseCanId(dto.ResponseId, "responseId", file);
         var speed = dto.BusSpeedKbps ?? 500;
         var dtcs = new Dictionary<string, string>(dto.Dtcs ?? new(), StringComparer.OrdinalIgnoreCase);
-        return new ModuleDefinition(id, name, protocol, req, resp, speed, dto.Verified.Value, source, dtcs);
+        var docsSearch = string.IsNullOrWhiteSpace(dto.DocsSearch) ? null : dto.DocsSearch.Trim();
+        return new ModuleDefinition(id, name, protocol, req, resp, speed, dto.Verified.Value, source, dtcs, docsSearch);
     }
 
     private static string Required(string? value, string field, string file) =>
@@ -136,5 +137,6 @@ public class VehicleDatabase
         public bool? Verified { get; set; }
         public string? Source { get; set; }
         public Dictionary<string, string>? Dtcs { get; set; }
+        public string? DocsSearch { get; set; }
     }
 }

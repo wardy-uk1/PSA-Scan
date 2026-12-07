@@ -22,16 +22,18 @@ public static class CompositionRoot
         Func<ConnectionSettings, IDiagnosticChannel>? channelFactory = null)
     {
         var database = VehicleDatabase.LoadFrom(dataRoot);
-        var catalog = DtcCatalog.Load(Path.Combine(dataRoot, "dtc", "generic.json"));
+        var catalog = DtcCatalog.LoadFolder(Path.Combine(dataRoot, "dtc"));
+        var docsRules = DocsSearchRules.Load(Path.Combine(dataRoot, "docs", "search-rules.json"));
 
         var log = new TrafficLog();
         var connection = new ConnectionViewModel(database, log, channelFactory ?? DefaultChannelFactory(dataRoot), listPorts)
         {
             Host = DefaultWiFiHost,
         };
-        var faults = new FaultsViewModel(connection, catalog, saver, confirm, dispatch);
+        var faults = new FaultsViewModel(connection, catalog, saver, confirm, dispatch, docsRules);
         var logVm = new LogViewModel(log, saver, dispatch);
-        return new ShellViewModel(connection, faults, logVm);
+        var docs = new DocsViewModel(connection);
+        return new ShellViewModel(connection, faults, logVm, docs);
     }
 
     /// <summary>Serial and Wi-Fi adapters talk ELM327; the simulator replays the demo recording.</summary>

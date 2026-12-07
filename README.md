@@ -11,6 +11,7 @@ This is Plan 1 of the project. It can currently:
 - Save a fault report.
 - Record a traffic log of everything sent to and from the adapter.
 - Run in a simulator mode, so you can try the app without a car.
+- Show the car's workshop documents on the **Docs** page (see below), and open the repair information for a fault code with one click.
 
 The first car is the Citroën C4 Picasso II (B78) 1.6 HDi. **The module data for this car is UNVERIFIED until it has been tested on a real car.** Treat what you see as a best guess. Anything unknown is shown as "Unknown" with the raw hex value rather than a made-up label.
 
@@ -42,8 +43,22 @@ To build it yourself with .NET 8, for example for Windows:
 
 ## Getting started
 
-1. Get and run the program as described under **Platforms**.
+1. Get and run the program as described under **Platforms**. On Windows there are two downloads on the [Releases page](https://github.com/wardy-uk1/psa-scan/releases):
+   - **Installer** (`...-setup.exe`): installs PSA Scan with a Start menu shortcut and an uninstaller. It installs just for you, so it doesn't need admin rights.
+   - **Portable** (`...-portable.zip`): nothing to install. Unzip it anywhere (even a USB stick) and run `PsaScan.exe`. Keep the `data` folder next to it, because the program reads its vehicle information from there.
 2. On the **Vehicle** page, in the **Adapter type** list, choose **Simulator** to try it without a car, or pick your adapter and click **Connect**.
+
+## Docs page (ServiceBook built in)
+
+The **Docs** page is [Citroën ServiceBook](https://github.com/wardy-uk1/Citroen-ServiceBook) running inside PSA Scan: repair procedures, parts diagrams and labour times, with search, My garage, bookmarks, printing and offline downloads.
+
+- After you connect, it opens the documents for your car from its VIN. The first time, pick your version (for example 1.6 HDi); it's saved in My garage, so next time it goes straight there.
+- On the **Faults** page, click a fault code (or **Repair info**) to jump to the Docs page and search your car's documents for the part involved. Citroën's documents never mention fault codes, so PSA Scan searches by part name ("wheel speed sensor", "pre-heater plug", "EGR"…), using `data/docs/search-rules.json` and each module's `docsSearch` words.
+- PSA Scan shares ServiceBook for Windows' folder (`%APPDATA%\ServiceBook`), so your garage, bookmarks, service history and offline downloads are the same in both.
+- Documents are read from the community backup online, or from an offline download if you've made one (**Download for offline** on the car's page). PSA Scan itself contains none of Citroën's documentation.
+- It needs Microsoft's WebView2 Runtime, which comes with Windows 10 and 11. If it's missing, the page says so and links to the download.
+
+ServiceBook's screens are copied into `servicebook/` by `tools/update-servicebook.sh`; change them in the ServiceBook repository, then run the script again.
 
 ## Safety notes
 
@@ -58,7 +73,10 @@ Vehicle information lives in the `data` folder as plain JSON files:
 
 ```
 data/
-  dtc/generic.json                      fault code descriptions shared by all cars
+  dtc/                                  fault code descriptions shared by all cars:
+    generic.json                        hand-written, wins over the others
+    sae-p0.json, sae-extra.json         standard OBD-II codes, each file with its "source"
+  docs/search-rules.json                fault description → words to search the workshop documents
   recordings/                           simulator recordings
   vehicles/
     <vehicle-id>/
@@ -91,6 +109,7 @@ A module file:
 - `verified`: **required.** Keep it `false` until you have confirmed the module on a real car.
 - `source`: **required.** Where the information came from (a public project and file, or "tested on my own car").
 - `dtcs`: fault codes specific to this module, as `"code": "description"`.
+- `docsSearch`: words to search the workshop documents with when one of this module's faults has no better match (for example `"ABS ESP"`).
 
 Rules for contributions:
 
@@ -109,6 +128,7 @@ The core logic and tests build on any system with the .NET 8 SDK. The app (`src/
 ## Credits
 
 - [ludwig-v's arduino-psa-diag](https://github.com/ludwig-v/arduino-psa-diag) for the public PSA diagnostic IDs and commands.
+- [jseobd](https://github.com/statictoad/jseobd) by Julien Boutoille (MIT licence) for the standard OBD-II P0 code descriptions.
 - The PSA-RE project, for its public reverse-engineering work on PSA vehicles.
 
 ## Licence

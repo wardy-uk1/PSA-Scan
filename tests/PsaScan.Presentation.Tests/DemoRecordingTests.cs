@@ -15,7 +15,8 @@ public class DemoRecordingTests
     private static (ConnectionViewModel Connection, FaultsViewModel Faults) Build()
     {
         var database = VehicleDatabase.LoadFrom(DataRoot);
-        var catalog = DtcCatalog.Load(Path.Combine(DataRoot, "dtc", "generic.json"));
+        // Same as the app: every fault code list in data/dtc.
+        var catalog = DtcCatalog.LoadFolder(Path.Combine(DataRoot, "dtc"));
         var log = new TrafficLog();
         Func<ConnectionSettings, IDiagnosticChannel> factory = s => s.Kind == AdapterKind.Simulator
             ? new SimulatorChannel(TrafficLog.FromJson(File.ReadAllText(RecordingPath)))

@@ -11,4 +11,5 @@ public record ModuleDefinition(
     int BusSpeedKbps,
     bool Verified,
     string Source,
-    IReadOnlyDictionary<string, string> Dtcs);
+    IReadOnlyDictionary<string, string> Dtcs,
+    string? DocsSearch = null);

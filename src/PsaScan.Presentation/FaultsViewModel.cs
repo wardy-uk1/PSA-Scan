@@ -19,6 +19,7 @@ public partial class FaultsViewModel : ObservableObject
     private readonly IFileSaver _saver;
     private readonly Func<string, Task<bool>> _confirm;
     private readonly Action<Action> _dispatch;
+    private readonly DocsSearchRules _docsRules;
     private readonly Dictionary<string, ModuleScanResult> _results = new();
     private ConnectionViewModel.OperationScope? _scope;
     private FaultScanner? _scanner;
@@ -29,8 +30,10 @@ public partial class FaultsViewModel : ObservableObject
         DtcCatalog catalog,
         IFileSaver saver,
         Func<string, Task<bool>> confirm,
-        Action<Action> dispatch)
+        Action<Action> dispatch,
+        DocsSearchRules? docsRules = null)
     {
+        _docsRules = docsRules ?? DocsSearchRules.Empty;
         _connection = connection;
         _catalog = catalog;
         _saver = saver;
@@ -40,6 +43,13 @@ public partial class FaultsViewModel : ObservableObject
     }
 
     public ObservableCollection<ModuleRowViewModel> Modules { get; } = new();
+
+    /// <summary>Raised when a fault code is clicked, to show its workshop documents.</summary>
+    public event EventHandler<DocsLookup>? DocsRequested;
+
+    private void RequestDocs(ModuleRowViewModel row, ScannedFault fault) =>
+        DocsRequested?.Invoke(this, new DocsLookup(fault.Dtc.Code, fault.Description, row.Name,
+            _docsRules.For(fault.Description, row.Module)));
 
     [ObservableProperty] private bool isBusy;
     [ObservableProperty] private string status = "";
@@ -63,7 +73,7 @@ public partial class FaultsViewModel : ObservableObject
         _results.Clear();
         Modules.Clear();
         if (_connection.SelectedVehicle is { } v)
-            foreach (var m in v.Modules) Modules.Add(new ModuleRowViewModel(m));
+            foreach (var m in v.Modules) Modules.Add(new ModuleRowViewModel(m, RequestDocs));
     }
 
     private void NotifyCommands()
