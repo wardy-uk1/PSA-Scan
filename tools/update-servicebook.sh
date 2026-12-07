@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies ServiceBook's Windows screens into servicebook/, laid out the way ServiceBook's own
-# windows/scripts/copy-shared.js lays them out. PSA Scan's Docs page runs them in WebView2.
+# windows/scripts/copy-shared.js lays them out. PSA Scan's Docs page serves them.
 #   tools/update-servicebook.sh            clone the latest ServiceBook and copy it
 #   tools/update-servicebook.sh <checkout> copy from an existing ServiceBook checkout
 # Only ServiceBook's own code and its small model list are copied: no Citroën documentation.

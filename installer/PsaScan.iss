@@ -5,7 +5,7 @@
   #define AppVersion "0.0.0-dev"
 #endif
 #ifndef OutputBaseName
-  #define OutputBaseName "PsaScan-{#AppVersion}-setup"
+  #define OutputBaseName "PsaScan-" + AppVersion + "-setup"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\publish\win-x64"
@@ -50,6 +50,9 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\data"
 Type: filesandordirs; Name: "{app}\servicebook"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\PSA Scan\WebView2"
 
 [Icons]
 Name: "{group}\PSA Scan"; Filename: "{app}\PsaScan.exe"

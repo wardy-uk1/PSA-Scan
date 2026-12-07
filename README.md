@@ -30,7 +30,7 @@ USB and Bluetooth adapters connect at 38400 baud by default; pick 115200 under *
 
 ## Platforms
 
-PSA Scan runs on Windows, Linux and macOS. Download the build for your system from the latest CI run on GitHub and unzip it. Keep the `data` folder next to the program, because it reads its vehicle information from there.
+PSA Scan runs on Windows, Linux and macOS. Download the build for your system from the latest CI run on GitHub and unzip it. Keep the `data` and `servicebook` folders next to the program, because it reads its vehicle information from there.
 
 - **Windows:** run `PsaScan.exe`. Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway". USB and Bluetooth adapters appear as COM ports (for example `COM3`).
 - **Linux:** make the file runnable with `chmod +x PsaScan`, then run `./PsaScan`. To use a USB or Bluetooth serial adapter, add yourself to the `dialout` group with `sudo usermod -aG dialout $USER`, then log out and back in. Ports look like `/dev/ttyUSB0`.
@@ -45,7 +45,7 @@ To build it yourself with .NET 8, for example for Windows:
 
 1. Get and run the program as described under **Platforms**. On Windows there are two downloads on the [Releases page](https://github.com/wardy-uk1/psa-scan/releases):
    - **Installer** (`...-setup.exe`): installs PSA Scan with a Start menu shortcut and an uninstaller. It installs just for you, so it doesn't need admin rights.
-   - **Portable** (`...-win-x64.zip`): nothing to install. Unzip it anywhere (even a USB stick) and run `PsaScan.exe`. Keep the `data` folder next to it, because the program reads its vehicle information from there.
+   - **Portable** (`...-win-x64.zip`): nothing to install. Unzip it anywhere (even a USB stick) and run `PsaScan.exe`. Keep the `data` and `servicebook` folders next to it, because the program reads its vehicle information from there.
 2. On the **Vehicle** page, in the **Adapter type** list, choose **Simulator** to try it without a car, or pick your adapter and click **Connect**.
 
 ## Docs page (ServiceBook built in)
@@ -54,7 +54,7 @@ The **Docs** page is [Citroën ServiceBook](https://github.com/wardy-uk1/Citroen
 
 - It shows in a built-in viewer on Windows, macOS and Linux, using the system's own web engine (WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux). Where that isn't available, Docs opens in your web browser instead and the page says so. **Open in browser** at the top of the page works either way.
   - **Linux:** the built-in viewer needs WebKitGTK, the `libwebkit2gtk-4.1` package (for example `sudo apt install libwebkit2gtk-4.1-0` on Ubuntu or Debian). Without it, Docs opens in your browser.
-  - **Windows:** the built-in viewer uses Microsoft's WebView2 Runtime, which comes with Windows 10 and 11. Without it, Docs opens in your browser.
+  - **Windows:** the built-in viewer uses Microsoft's WebView2 Runtime, which ships with Windows 11 and most up-to-date Windows 10 PCs. Without it, Docs opens in your browser.
 - After you connect, it opens the documents for your car from its VIN. The first time, pick your version (for example 1.6 HDi); it's saved in My garage, so next time it goes straight there.
 - On the **Faults** page, click a fault code (or **Repair info**) to jump to the Docs page and search your car's documents for the part involved. Citroën's documents never mention fault codes, so PSA Scan searches by part name ("wheel speed sensor", "pre-heater plug", "EGR"…), using `data/docs/search-rules.json` and each module's `docsSearch` words. If Docs is open in your browser, keep that tab open: this works there too.
 - To save a document as a PDF, click Print on the document and choose **Save as PDF** (or Microsoft Print to PDF) as the printer. If printing does nothing in the built-in viewer, click **Open in browser** and print from there.

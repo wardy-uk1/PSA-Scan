@@ -6,11 +6,11 @@
 
 **First car:** Citroën C4 Picasso II (B78). Module data is **unverified** until it has been checked on real cars.
 
-**Platforms:** downloads are available for Windows, Linux and macOS. Unzip the one for your system and keep the `data` folder next to the program.
+**Platforms:** downloads are available for Windows, Linux and macOS. Unzip the one for your system and keep the `data` and `servicebook` folders next to the program.
 
 - **Windows:** pick one of the two downloads:
   - **Installer** (`-setup.exe`): run it to install PSA Scan with a Start menu shortcut and an uninstaller. No admin rights needed.
-  - **Portable** (`-win-x64.zip`): unzip it anywhere and run `PsaScan.exe`. Keep the `data` folder next to it.
+  - **Portable** (`-win-x64.zip`): unzip it anywhere and run `PsaScan.exe`. Keep the `data` and `servicebook` folders next to it.
 
   Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway".
 - **Linux:** run `chmod +x PsaScan` first, and add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`, then log out and back in) to use USB adapters.
