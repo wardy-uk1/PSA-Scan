@@ -202,6 +202,15 @@ Alan chose: **faults + live data, plus a few extras.**
    same approach ServiceBook already chose). Our own data (e.g. fault code → doc page
    links) may live in PSA Scan's database with a `source`, like everything else.
    Its own plan, after this one; shares ServiceBook's document renderer where practical.
+   **Built 2026-12-07 (Alan chose to do it now, ahead of J2534):** ServiceBook's Windows
+   screens are copied into `servicebook/` (tools/update-servicebook.sh) and run in WebView2
+   on the Docs page; `sbhost.js` + `DocsBridge` replace ServiceBook's Electron parts and share
+   `%APPDATA%\ServiceBook` (garage, bookmarks, offline packs). Like ServiceBook for Windows, it
+   reads the community backup online when a model isn't downloaded; PSA Scan still ships no
+   Citroën documentation. Finding: the documents never mention fault codes, so a clicked code
+   searches by part name (`data/docs/search-rules.json`, module `docsSearch`). "Beside service
+   functions and coding jobs" waits for those features. When the UI moves to Avalonia, the
+   Docs page needs a WebView for Avalonia; the bridge and scheme code carry over.
 9. **Actuator tests (added 2026-12-03 at Alan's request):** run a component on command
    (e.g. radiator fan, relays, injectors, wipers, lights) to check it works. Uses UDS
    0x2F / 0x31 or KWP 0x30, so it is a write-class feature: same safety rules as coding

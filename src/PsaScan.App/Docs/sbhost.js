@@ -89,7 +89,7 @@
       var text = (items[i].textContent || '').trim();
       if (hidden.indexOf(text) >= 0) items[i].remove();
     }
-  }).observe(document.documentElement, { childList: true, subtree: true });
+  }).observe(document, { childList: true, subtree: true }); // document.documentElement doesn't exist yet here
 
   // ---- Opening a car and searching it, for PSA Scan.
   var openedVin = null;

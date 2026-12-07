@@ -2,6 +2,8 @@
 
 **What works:** connect through an ELM327 adapter (USB or Bluetooth COM port at 38400 or 115200 baud, or Wi-Fi), read the VIN, scan every module for fault codes, clear faults after a confirmation, save a report and a traffic log. There is also a Simulator mode for trying it without a car.
 
+**New: Docs page.** ServiceBook's workshop documents are built in. Connect and it opens your car's documents; on the Faults page, click a fault code (or *Repair info*) to search the documents for the part involved. Needs Microsoft's WebView2 Runtime (part of Windows 10 and 11).
+
 **First car:** Citroën C4 Picasso II (B78). Module data is **unverified** until it has been checked on real cars.
 
 **How to use:** pick one of the downloads below:
