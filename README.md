@@ -101,8 +101,7 @@ Rules for contributions:
 ## Building and testing
 
 ```
-dotnet test tests/PsaScan.Core.Tests
-dotnet test tests/PsaScan.Presentation.Tests
+dotnet test PsaScan.sln
 ```
 
 The core logic and tests build on any system with the .NET 8 SDK. The app (`src/PsaScan.App`) is built with Avalonia and runs on Windows, Linux and macOS. The whole solution builds and tests on Linux with `dotnet build PsaScan.sln && dotnet test PsaScan.sln`.

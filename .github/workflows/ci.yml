@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    runs-on: windows-latest
+  test:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -20,7 +20,7 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore PsaScan.sln
 
       - name: Build
         run: dotnet build PsaScan.sln -c Release --no-restore
@@ -28,21 +28,37 @@ jobs:
       - name: Test
         run: dotnet test PsaScan.sln -c Release --no-build
 
-      - name: Publish single-file exe
-        run: dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, linux-x64, osx-arm64, osx-x64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish single-file app
+        run: dotnet publish src/PsaScan.App -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/${{ matrix.rid }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PsaScan-win-x64
-          path: publish/
+          name: PsaScan-${{ matrix.rid }}
+          path: publish/${{ matrix.rid }}/
 
-      - name: Attach exe zip to the release
+      - name: Attach zip to the release
         if: github.event_name == 'release'
-        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+          RID: ${{ matrix.rid }}
         run: |
-          $zip = "PsaScan-${{ github.event.release.tag_name }}-win-x64.zip"
-          Compress-Archive -Path publish\* -DestinationPath $zip
-          gh release upload "${{ github.event.release.tag_name }}" $zip --clobber
+          if [ "${RID#win-}" = "$RID" ]; then chmod +x "publish/${RID}/PsaScan"; fi
+          zip_path="$PWD/PsaScan-${TAG}-${RID}.zip"
+          (cd "publish/${RID}" && zip -r "$zip_path" .)
+          gh release upload "$TAG" "$zip_path" --clobber
