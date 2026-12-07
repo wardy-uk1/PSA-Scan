@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using PsaScan.App.Docs;
 using PsaScan.Presentation;
 
@@ -18,6 +20,7 @@ public partial class DocsPage : UserControl
     private bool _starting;
     private bool _firstLoadDone;
     private bool _browserOpened;
+    private CancellationTokenSource? _loadWait;
 
     public DocsPage()
     {
@@ -42,9 +45,14 @@ public partial class DocsPage : UserControl
     private void OnNavigationRequested(object? sender, DocsNavigation n) => _server?.Navigate(n.Vin, n.Search);
 
     /// <summary>Called by the main window each time the Docs page is shown: starts everything the first time
-    /// (and tries again if starting failed last time).</summary>
+    /// (and tries again if starting failed last time). If the viewer is still loading, the wait starts again.</summary>
     public async void Activate()
     {
+        if (_web is not null && !_firstLoadDone && Session is { } loading)
+        {
+            StartLoadWait(_web, loading.FirstLoadTimeout);
+            return;
+        }
         if (Session is not { } session || _starting || _server is not null) return;
         _starting = true;
         ShowStatus("Starting ServiceBook…");
@@ -71,18 +79,33 @@ public partial class DocsPage : UserControl
         OpenInBrowser.IsEnabled = true;
         if (_vm?.LastNavigation is { } n) server.Navigate(n.Vin, n.Search); // kept by the server until the page connects
 
-        if (session.TryCreateWebView() is { } web) await ShowBuiltInAsync(web, server.EntryUrl, session.FirstLoadTimeout);
+        if (session.TryCreateWebView() is { } web) ShowBuiltIn(web, server.EntryUrl, session.FirstLoadTimeout);
         else FallBackToBrowser();
     }
 
-    private async Task ShowBuiltInAsync(IDocsWebView web, Uri entry, TimeSpan timeout)
+    /// <summary>Called by the main window when another page is shown: a viewer still loading gets no
+    /// deadline while the user is elsewhere (so a browser tab doesn't pop up out of nowhere).</summary>
+    public void Deactivate() => CancelLoadWait();
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        CancelLoadWait();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void ShowBuiltIn(IDocsWebView web, Uri entry, TimeSpan timeout)
     {
         _web = web;
         web.LoadFinished += OnLoadFinished;
         web.ExternalLinkRequested += OnExternalLinkRequested;
-        // Visible while loading: some system web views only start once they're on screen.
+        // On screen (some system web views only start then) but 1 x 1, so "Loading Docs…" isn't hidden under it.
+        WebHost.Width = 1;
+        WebHost.Height = 1;
+        WebHost.HorizontalAlignment = HorizontalAlignment.Left;
+        WebHost.VerticalAlignment = VerticalAlignment.Top;
         WebHost.Children.Add(web.Control);
         WebHost.IsVisible = true;
+        ShowStatus("Loading Docs…");
         try
         {
             web.Load(entry);
@@ -92,16 +115,51 @@ public partial class DocsPage : UserControl
             FallBackToBrowser();
             return;
         }
+        StartLoadWait(web, timeout);
+    }
 
-        await Task.Delay(timeout);
+    private void StartLoadWait(IDocsWebView web, TimeSpan timeout)
+    {
+        CancelLoadWait();
+        var wait = _loadWait = new CancellationTokenSource();
+        _ = WaitForFirstLoadAsync(web, timeout, wait.Token);
+    }
+
+    private async Task WaitForFirstLoadAsync(IDocsWebView web, TimeSpan timeout, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(timeout, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return; // loaded, the user left the page, or PSA Scan is closing
+        }
         if (!_firstLoadDone && ReferenceEquals(_web, web)) FallBackToBrowser(); // still blank: no working web engine
+    }
+
+    private void CancelLoadWait()
+    {
+        _loadWait?.Cancel();
+        _loadWait?.Dispose();
+        _loadWait = null;
+    }
+
+    private void ShowViewer()
+    {
+        WebHost.Width = double.NaN;
+        WebHost.Height = double.NaN;
+        WebHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+        WebHost.VerticalAlignment = VerticalAlignment.Stretch;
+        Status.IsVisible = false;
     }
 
     private void OnLoadFinished(object? sender, bool success)
     {
         if (!ReferenceEquals(sender, _web) || _firstLoadDone) return;
         _firstLoadDone = true;
-        if (success) Status.IsVisible = false;
+        CancelLoadWait();
+        if (success) ShowViewer();
         else FallBackToBrowser();
     }
 
@@ -113,6 +171,7 @@ public partial class DocsPage : UserControl
 
     private void FallBackToBrowser()
     {
+        CancelLoadWait();
         if (_web is { } web)
         {
             _web = null;

@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private void ActivateDocsIfShown()
     {
         if (_shell?.SelectedNav.Title == "Docs") DocsView.Activate();
+        else DocsView.Deactivate();
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

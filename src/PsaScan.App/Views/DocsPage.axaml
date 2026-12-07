@@ -29,7 +29,8 @@
         <Border CornerRadius="6" ClipToBounds="True" BorderThickness="1"
                 BorderBrush="{DynamicResource CardStrokeBrush}">
             <Grid>
-                <!-- The built-in viewer goes here once it has shown ServiceBook's start page. -->
+                <!-- The built-in viewer. System web views draw over everything else, so while the start page
+                     loads it's kept at 1 x 1 in the corner (still on screen, so it starts) and the loading text shows. -->
                 <Panel x:Name="WebHost" IsVisible="False" />
 
                 <StackPanel x:Name="Status" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520">

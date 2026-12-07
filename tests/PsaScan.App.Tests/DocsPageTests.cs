@@ -201,6 +201,54 @@ public class DocsPageTests
         rig.Window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task Docs_WhileLoading_ShowsLoadingText_NotTheViewer()
+    {
+        var web = new FakeWebView();
+        var rig = Build(() => web, "Docs");
+        await PumpUntilAsync(() => web.Loads.Count > 0);
+
+        // The system web view draws over everything, so it stays out of sight (1 x 1) until the page has loaded.
+        var status = Find<TextBlock>(Find<DocsPage>(rig.Window, "DocsView"), "StatusText");
+        status.IsEffectivelyVisible.Should().BeTrue();
+        status.Text.Should().Be("Loading Docs…");
+        web.Control.Bounds.Width.Should().BeLessOrEqualTo(1);
+        web.Control.Bounds.Height.Should().BeLessOrEqualTo(1);
+        FallbackTitle(rig.Window).IsEffectivelyVisible.Should().BeFalse();
+
+        web.Finish(true);
+        Dispatcher.UIThread.RunJobs();
+        status.IsEffectivelyVisible.Should().BeFalse();
+        web.Control.Bounds.Width.Should().BeGreaterThan(100);
+        web.Control.Bounds.Height.Should().BeGreaterThan(100);
+        rig.Window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Docs_LeavingPageBeforeTimeout_DoesNotOpenBrowser()
+    {
+        var web = new FakeWebView();
+        var rig = Build(() => web, "Docs", firstLoadTimeout: TimeSpan.FromMilliseconds(200));
+        await PumpUntilAsync(() => web.Loads.Count > 0);
+
+        Go(rig.Window, rig.Shell, "Vehicle");
+        await PumpUntilAsync(() => false, 600);
+        rig.Host.Opened.Should().BeEmpty("the user left the Docs page; a browser tab popping up later would be a surprise");
+
+        // Back on the page and still blank: the wait starts again, then Docs opens in the browser.
+        Go(rig.Window, rig.Shell, "Docs");
+        await PumpUntilAsync(() => rig.Host.Opened.Count > 0);
+        rig.Host.Opened.Should().Equal(rig.Server.EntryUrl);
+        FallbackTitle(rig.Window).IsEffectivelyVisible.Should().BeTrue();
+        web.Loads.Should().HaveCount(1, "the page isn't loaded twice");
+        rig.Window.Close();
+    }
+
+    [Fact]
+    public void Session_FirstLoadTimeout_IsShortForALocalPage() =>
+        new DocsSession(() => new FakeDocsServer(), new RecordingHost(), () => null).FirstLoadTimeout
+            .Should().Be(TimeSpan.FromSeconds(10));
+
     // ---- Navigation ----
 
     [AvaloniaFact]

@@ -81,21 +81,61 @@ public sealed class NativeDocsWebView : IDocsWebView
         }
     }
 
-    private bool SameServer(Uri? url) =>
-        url is not null && _origin is not null &&
-        Uri.Compare(url, _origin, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
+    /// <summary>
+    /// Where a page in the viewer may go. ServiceBook's own pages (same scheme, host and port as the Docs
+    /// server) stay in the view; https pages elsewhere open in the browser; everything else is blocked
+    /// (http elsewhere, other ports, data:, blob:, javascript:, file:, about:, and any address with a user name in it).
+    /// </summary>
+    public static DocsNavDecision Classify(Uri serverOrigin, Uri target)
+    {
+        if (!target.IsAbsoluteUri || !serverOrigin.IsAbsoluteUri) return DocsNavDecision.Block;
+        // "http://127.0.0.1:5555@evil.example/" is evil.example; never pass such addresses on.
+        if (target.UserInfo.Length > 0) return DocsNavDecision.Block;
+        if (string.Equals(target.Scheme, serverOrigin.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(target.Host, serverOrigin.Host, StringComparison.OrdinalIgnoreCase)
+            && target.Port == serverOrigin.Port
+            && (target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeHttps))
+            return DocsNavDecision.StayInView;
+        return target.Scheme == Uri.UriSchemeHttps ? DocsNavDecision.OpenInBrowser : DocsNavDecision.Block;
+    }
 
     private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
     {
-        // ServiceBook's own pages stay here; about:blank and similar engine pages are left alone.
-        if (e.Request is null || SameServer(e.Request) || e.Request.Scheme is "about" or "data" or "blob") return;
-        e.Cancel = true;
-        ExternalLinkRequested?.Invoke(this, e.Request);
+        if (e.Request is null || _origin is null) return; // nothing is loaded before Load sets the origin
+        switch (Classify(_origin, e.Request))
+        {
+            case DocsNavDecision.StayInView:
+                return;
+            case DocsNavDecision.OpenInBrowser:
+                e.Cancel = true;
+                ExternalLinkRequested?.Invoke(this, e.Request);
+                return;
+            default:
+                e.Cancel = true;
+                return;
+        }
     }
 
     private void OnNewWindowRequested(object? sender, WebViewNewWindowRequestedEventArgs e)
     {
-        e.Handled = true;
-        if (e.Request is not null) ExternalLinkRequested?.Invoke(this, e.Request);
+        e.Handled = true; // never a second window
+        if (e.Request is null || _origin is null) return;
+        switch (Classify(_origin, e.Request))
+        {
+            case DocsNavDecision.StayInView:
+                _view.Source = e.Request; // ServiceBook's own page: show it here
+                return;
+            case DocsNavDecision.OpenInBrowser:
+                ExternalLinkRequested?.Invoke(this, e.Request);
+                return;
+        }
     }
+}
+
+/// <summary>What the Docs viewer does with a navigation: see <see cref="NativeDocsWebView.Classify"/>.</summary>
+public enum DocsNavDecision
+{
+    StayInView,
+    OpenInBrowser,
+    Block,
 }

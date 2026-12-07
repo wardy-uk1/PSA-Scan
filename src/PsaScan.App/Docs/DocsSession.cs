@@ -26,7 +26,7 @@ public sealed class DocsSession : IAsyncDisposable
     public IDocsHost Host { get; }
 
     /// <summary>How long the built-in viewer has to show the first page before Docs opens in the browser instead.</summary>
-    public TimeSpan FirstLoadTimeout { get; init; } = TimeSpan.FromSeconds(20);
+    public TimeSpan FirstLoadTimeout { get; init; } = TimeSpan.FromSeconds(10); // a page from this computer: seconds at most
 
     /// <summary>The running server, or null until <see cref="StartAsync"/> has finished.</summary>
     public IDocsServer? Server { get; private set; }
