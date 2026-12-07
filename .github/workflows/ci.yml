@@ -8,24 +8,30 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to (re)attach the portable zip and installer to, e.g. v0.1.0-alpha"
+        description: "Existing release tag to (re)attach the zips and Windows installer to, e.g. v0.1.0-alpha"
         required: true
 
-permissions:
-  contents: write
-
 jobs:
-  build:
-    runs-on: windows-latest
+  # Docs server and App tests run on Linux and on Windows (the Windows leg checks that the app and the Docs server work on Windows).
+  test:
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
 
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore PsaScan.sln
 
       - name: Build
         run: dotnet build PsaScan.sln -c Release --no-restore
@@ -33,43 +39,125 @@ jobs:
       - name: Test
         run: dotnet test PsaScan.sln -c Release --no-build
 
-      - name: Publish single-file exe
-        run: dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+  publish:
+    needs: test
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    env:
+      # Release tag from whichever trigger set it (empty on push / pull_request).
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-latest }
+          - { rid: linux-x64, os: ubuntu-latest }
+          - { rid: osx-arm64, os: macos-latest }
+          - { rid: osx-x64, os: macos-latest }
+    steps:
+      - name: Check the release exists
+        if: env.TAG != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null; then
+            echo "::error::No release found for tag '$TAG'. Create the release first, then re-run."
+            exit 1
+          fi
 
-      - name: Work out the version
+      # Build the tagged source, so a manual dispatch never replaces release assets with other code.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG != '' && format('refs/tags/{0}', env.TAG) || github.ref }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish single-file app
+        run: dotnet publish src/PsaScan.App -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/${{ matrix.rid }}
+
+      # Apple Silicon kills unsigned executables, so ad-hoc sign the main binary on the macOS runners.
+      - name: Ad-hoc sign (macOS)
+        if: startsWith(matrix.rid, 'osx-')
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          codesign --force --sign - "publish/${RID}/PsaScan"
+          codesign -v "publish/${RID}/PsaScan"
+
+      - name: Make the binary executable (Linux, macOS)
+        if: "!startsWith(matrix.rid, 'win-')"
+        env:
+          RID: ${{ matrix.rid }}
+        run: chmod +x "publish/${RID}/PsaScan"
+
+      # Windows only: version for the installer, portable zip, Inno Setup installer.
+      - name: Work out the version (Windows)
+        if: matrix.rid == 'win-x64'
         id: ver
         shell: pwsh
         run: |
-          $tag = "${{ github.event.release.tag_name || inputs.tag }}"
-          if ($tag) { $v = $tag.TrimStart('v') } else { $v = "0.0.0-ci.${{ github.run_number }}" }
+          if ($env:TAG) { $v = $env:TAG.TrimStart('v'); $name = $env:TAG } else { $v = "0.0.0-ci.${{ github.run_number }}"; $name = $v }
           "version=$v" >> $env:GITHUB_OUTPUT
-          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "name=$name" >> $env:GITHUB_OUTPUT
 
-      - name: Build portable zip
+      - name: Build portable zip (Windows)
+        if: matrix.rid == 'win-x64'
         shell: pwsh
+        env:
+          NAME: ${{ steps.ver.outputs.name }}
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path publish\* -DestinationPath "dist\PsaScan-${{ steps.ver.outputs.version }}-win-x64-portable.zip"
+          Compress-Archive -Path "publish\win-x64\*" -DestinationPath "dist\PsaScan-$env:NAME-win-x64.zip"
 
-      - name: Build installer
+      - name: Build installer (Windows)
+        if: matrix.rid == 'win-x64'
         shell: pwsh
+        env:
+          NAME: ${{ steps.ver.outputs.name }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
-          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" "/DSourceDir=$PWD\publish" "/DOutputDir=$PWD\dist" installer\PsaScan.iss
+          & $iscc "/DAppVersion=$env:VERSION" "/DOutputBaseName=PsaScan-$env:NAME-setup" "/DSourceDir=$PWD\publish\win-x64" "/DOutputDir=$PWD\dist" installer\PsaScan.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Upload artifact
+      - name: Upload artifact (Windows)
+        if: matrix.rid == 'win-x64'
         uses: actions/upload-artifact@v4
         with:
           name: PsaScan-win-x64
           path: dist/
 
-      - name: Attach portable zip and installer to the release
-        if: steps.ver.outputs.tag != ''
+      - name: Upload artifact
+        if: matrix.rid != 'win-x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsaScan-${{ matrix.rid }}
+          path: publish/${{ matrix.rid }}/
+
+      - name: Attach zip and installer to the release (Windows)
+        if: env.TAG != '' && matrix.rid == 'win-x64'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ steps.ver.outputs.tag }}" (Get-ChildItem dist\*).FullName --clobber -R ${{ github.repository }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload $env:TAG (Get-ChildItem dist\*).FullName --clobber
+        # dist\ holds PsaScan-<tag>-win-x64.zip and PsaScan-<tag>-setup.exe
+
+      - name: Attach zip to the release
+        if: env.TAG != '' && matrix.rid != 'win-x64'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RID: ${{ matrix.rid }}
+        run: |
+          zip_path="$PWD/PsaScan-${TAG}-${RID}.zip"
+          (cd "publish/${RID}" && zip -r "$zip_path" .)
+          gh release upload "$TAG" "$zip_path" --clobber

@@ -1,0 +1,136 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PsaScan.Presentation"
+             xmlns:core="using:PsaScan.Core.Database"
+             xmlns:adapters="using:PsaScan.Core.Adapters"
+             xmlns:conv="using:PsaScan.App.Converters"
+             x:Class="PsaScan.App.Views.VehiclePage"
+             x:DataType="vm:ConnectionViewModel">
+    <!-- DataContext: ConnectionViewModel (set by MainWindow). -->
+    <UserControl.Styles>
+        <Style Selector="TextBlock.result">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource CriticalBrush}" />
+        </Style>
+        <Style Selector="TextBlock.result.passed">
+            <Setter Property="Foreground" Value="{DynamicResource ChipSuccessBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+            <TextBlock Text="Vehicle" Classes="pageTitle" />
+
+            <!-- ===== Adapter (locked while connected) ===== -->
+            <TextBlock Text="Adapter" Classes="sectionTitle" />
+            <StackPanel IsEnabled="{Binding !IsConnected}">
+                <TextBlock Text="Adapter type" Classes="fieldLabel" />
+                <ComboBox x:Name="AdapterTypeCombo" Width="360" HorizontalAlignment="Left"
+                          ItemsSource="{x:Static conv:DisplayConverters.AdapterKinds}"
+                          SelectedItem="{Binding AdapterKind, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AdapterKind">
+                            <TextBlock Text="{Binding ., Converter={x:Static conv:DisplayConverters.AdapterKindLabel}}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <!-- Serial port: only for USB / Bluetooth -->
+                <StackPanel x:Name="SerialFields"
+                            IsVisible="{Binding AdapterKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:AdapterKind.Serial}}">
+                    <TextBlock Text="Port" Classes="fieldLabel" />
+                    <ComboBox Width="360" HorizontalAlignment="Left"
+                              ItemsSource="{Binding AvailablePorts}"
+                              SelectedItem="{Binding PortName, Mode=TwoWay}" />
+                    <TextBlock Text="Speed (baud)" Classes="fieldLabel" />
+                    <ComboBox Width="360" HorizontalAlignment="Left"
+                              ItemsSource="{Binding BaudRates}"
+                              SelectedItem="{Binding BaudRate, Mode=TwoWay}" />
+                    <TextBlock Text="Most adapters use 38400. Try 115200 if yours does not answer." Classes="statusLine" />
+                    <TextBlock x:Name="NoPortsHelp" Classes="statusLine"
+                               Text="No serial ports found – plug in the adapter (Linux: add yourself to the dialout group)"
+                               IsVisible="{Binding AvailablePorts.Count, Converter={x:Static conv:DisplayConverters.IsZero}}" />
+                </StackPanel>
+
+                <!-- Host and port: only for Wi-Fi -->
+                <StackPanel x:Name="WifiFields" Orientation="Horizontal" Spacing="12"
+                            IsVisible="{Binding AdapterKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:AdapterKind.WiFi}}">
+                    <StackPanel>
+                        <TextBlock Text="Adapter address" Classes="fieldLabel" />
+                        <TextBox x:Name="HostBox" Width="220" Text="{Binding Host}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Port" Classes="fieldLabel" />
+                        <TextBox Width="88" Text="{Binding Port}" />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,16,0,0">
+                <Button x:Name="ConnectButton" Content="Connect" Classes="accent" MinWidth="120" Command="{Binding ConnectCommand}" />
+                <Button x:Name="DisconnectButton" Content="Disconnect" MinWidth="120" Command="{Binding DisconnectCommand}" />
+            </StackPanel>
+            <TextBlock x:Name="StatusText" Text="{Binding Status}" Classes="statusLine" />
+
+            <!-- ===== Car ===== -->
+            <Separator Margin="0,20,0,12" />
+            <TextBlock Text="Car" Classes="sectionTitle" />
+
+            <TextBlock Text="VIN (read from the car)" Classes="fieldLabel" />
+            <TextBlock x:Name="VinText" FontFamily="{StaticResource MonoFont}" FontSize="15"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       Text="{Binding Vin, TargetNullValue='Not read yet'}" />
+
+            <TextBlock Text="Vehicle profile" Classes="fieldLabel" />
+            <ComboBox x:Name="VehicleCombo" Width="420" HorizontalAlignment="Left"
+                      ItemsSource="{Binding Vehicles}"
+                      SelectedItem="{Binding SelectedVehicle, Mode=TwoWay}"
+                      IsEnabled="{Binding CanSelectVehicle}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="core:VehicleProfile">
+                        <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="Picked automatically from the VIN when it matches. You can also choose it yourself."
+                       Classes="statusLine" />
+
+            <!-- ===== Adapter test ===== -->
+            <Separator Margin="0,20,0,12" />
+            <TextBlock Text="Adapter test" Classes="sectionTitle" />
+            <TextBlock Classes="statusLine"
+                       Text="Checks that an ELM327 adapter handles long messages reliably. Works with USB, Bluetooth and Wi-Fi adapters (not the simulator)." />
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,10,0,0">
+                <Button x:Name="TestButton" Content="Test adapter" MinWidth="120" Command="{Binding RunReliabilityTestCommand}" />
+                <ProgressBar Width="160" Height="4" VerticalAlignment="Center"
+                             IsIndeterminate="True" IsVisible="{Binding IsTesting}" />
+            </StackPanel>
+
+            <!-- Shows nothing while ReliabilityReport is null. -->
+            <ContentControl Margin="0,12,0,0" Content="{Binding ReliabilityReport}">
+                <ContentControl.DataTemplates>
+                    <DataTemplate x:DataType="adapters:ReliabilityReport">
+                        <StackPanel>
+                            <TextBlock Classes="result" Classes.passed="{Binding Passed}"
+                                       Text="{Binding Passed, Converter={x:Static conv:DisplayConverters.ReportLabel}}" />
+                            <ItemsControl ItemsSource="{Binding Checks}" Margin="0,6,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="adapters:ReliabilityCheck">
+                                        <Grid ColumnDefinitions="56,220,*" Margin="0,3">
+                                            <TextBlock Grid.Column="0" Classes="result" Classes.passed="{Binding Passed}"
+                                                       Text="{Binding Passed, Converter={x:Static conv:DisplayConverters.CheckLabel}}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Detail}" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ContentControl.DataTemplates>
+            </ContentControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

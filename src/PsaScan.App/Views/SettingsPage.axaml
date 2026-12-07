@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="PsaScan.App.Views.SettingsPage">
+    <!-- No view-model: the theme choice is view-only and handled in SettingsPage.axaml.cs. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+            <TextBlock Text="Settings" Classes="pageTitle" />
+
+            <TextBlock Text="Appearance" Classes="sectionTitle" />
+            <TextBlock Text="Theme" Classes="fieldLabel" />
+            <RadioButton x:Name="ThemeSystem" GroupName="Theme" Content="Follow system" Margin="0,2" />
+            <RadioButton x:Name="ThemeLight" GroupName="Theme" Content="Light" Margin="0,2" />
+            <RadioButton x:Name="ThemeDark" GroupName="Theme" Content="Dark" Margin="0,2" />
+
+            <Separator Margin="0,20,0,12" />
+            <TextBlock Text="About" Classes="sectionTitle" />
+            <TextBlock Classes="statusLine"
+                       Text="PSA Scan is free, open-source software (GPL-3.0) for reading and clearing fault codes." />
+            <TextBlock Classes="statusLine"
+                       Text="It never writes to the car's modules. Clearing fault codes is the only change it can make, and it always asks first." />
+            <TextBlock Classes="statusLine"
+                       Text="Modules marked &quot;unverified&quot; come from public sources and have not been checked on a real car yet." />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

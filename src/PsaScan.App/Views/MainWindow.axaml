@@ -1,0 +1,106 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:PsaScan.Presentation"
+        xmlns:views="using:PsaScan.App.Views"
+        xmlns:conv="using:PsaScan.App.Converters"
+        x:Class="PsaScan.App.Views.MainWindow"
+        x:DataType="vm:ShellViewModel"
+        Title="PSA Scan"
+        Width="1180" Height="740" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+    <!-- DataContext: ShellViewModel (set in MainWindow.axaml.cs). -->
+    <Window.Styles>
+        <!-- Adapter chip: grey "Not connected", green "Connected – {adapter}". -->
+        <Style Selector="Border#Chip">
+            <Setter Property="Background" Value="{DynamicResource ChipNeutralBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border#Chip.connected">
+            <Setter Property="Background" Value="{DynamicResource ChipSuccessBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border#Chip Ellipse#ChipDot">
+            <Setter Property="Fill" Value="{DynamicResource ChipNeutralBrush}" />
+        </Style>
+        <Style Selector="Border#Chip.connected Ellipse#ChipDot">
+            <Setter Property="Fill" Value="{DynamicResource ChipSuccessBrush}" />
+        </Style>
+        <Style Selector="Border#Chip TextBlock#ChipText">
+            <Setter Property="Text" Value="Not connected" />
+        </Style>
+        <Style Selector="Border#Chip.connected TextBlock#ChipText" x:DataType="vm:ShellViewModel">
+            <Setter Property="Text" Value="{Binding Connection.Channel.Description, StringFormat='Connected – {0}', FallbackValue='Connected'}" />
+        </Style>
+
+        <!-- Sidebar items: greyed out (with a tooltip) for pages that come later. -->
+        <Style Selector="ListBox#NavList ListBoxItem" x:DataType="vm:NavItem">
+            <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+            <Setter Property="ToolTip.Tip" Value="{Binding ToolTip}" />
+            <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+    </Window.Styles>
+
+    <Grid ColumnDefinitions="220,*">
+        <!-- ===== Sidebar ===== -->
+        <DockPanel Grid.Column="0" Margin="8,8,4,8">
+            <!-- Selected car at the top -->
+            <StackPanel DockPanel.Dock="Top" Margin="8,4,8,12">
+                <TextBlock Text="Car" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock FontWeight="SemiBold" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           Text="{Binding Connection.SelectedVehicle, Converter={x:Static conv:DisplayConverters.VehicleName}}" />
+            </StackPanel>
+
+            <!-- Adapter status chip at the foot -->
+            <Border x:Name="Chip" DockPanel.Dock="Bottom" Margin="4,8,4,0" Padding="10,8" CornerRadius="8"
+                    Classes.connected="{Binding Connection.IsConnected}">
+                <DockPanel>
+                    <Ellipse x:Name="ChipDot" DockPanel.Dock="Left" Width="10" Height="10" Margin="0,4,8,0" VerticalAlignment="Top" />
+                    <TextBlock x:Name="ChipText" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </DockPanel>
+            </Border>
+
+            <!-- Navigation: plain ListBox bound to ShellViewModel.NavItems / SelectedNav -->
+            <ListBox x:Name="NavList"
+                     ItemsSource="{Binding NavItems}"
+                     SelectedItem="{Binding SelectedNav, Mode=TwoWay}"
+                     Background="Transparent" BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NavItem">
+                        <StackPanel Orientation="Horizontal" Margin="0,2" Spacing="12">
+                            <PathIcon Width="18" Height="18" Data="{Binding Title, Converter={StaticResource NavIcon}}" />
+                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+
+        <!-- ===== Pages: one per enabled nav item, shown when selected (state is kept while hidden) ===== -->
+        <Border Grid.Column="1" Margin="4,8,8,8" Padding="20,16" CornerRadius="8"
+                Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="1">
+            <Grid>
+                <Panel x:Name="VehiclePage"
+                       IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Vehicle}">
+                    <views:VehiclePage DataContext="{Binding Connection}" />
+                </Panel>
+                <Panel x:Name="FaultsPage"
+                       IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Faults}">
+                    <views:FaultsPage DataContext="{Binding Faults}" />
+                </Panel>
+                <Panel x:Name="DocsPage"
+                       IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Docs}">
+                    <views:DocsPage x:Name="DocsView" DataContext="{Binding Docs}" />
+                </Panel>
+                <Panel x:Name="LogPage"
+                       IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Log}">
+                    <views:LogPage DataContext="{Binding Log}" />
+                </Panel>
+                <views:SettingsPage x:Name="SettingsPage"
+                                    IsVisible="{Binding SelectedNav.Title, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Settings}" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

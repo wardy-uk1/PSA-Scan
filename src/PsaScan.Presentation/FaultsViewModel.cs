@@ -17,7 +17,7 @@ public partial class FaultsViewModel : ObservableObject
     private readonly ConnectionViewModel _connection;
     private readonly DtcCatalog _catalog;
     private readonly IFileSaver _saver;
-    private readonly Func<string, bool> _confirm;
+    private readonly Func<string, Task<bool>> _confirm;
     private readonly Action<Action> _dispatch;
     private readonly DocsSearchRules _docsRules;
     private readonly Dictionary<string, ModuleScanResult> _results = new();
@@ -29,7 +29,7 @@ public partial class FaultsViewModel : ObservableObject
         ConnectionViewModel connection,
         DtcCatalog catalog,
         IFileSaver saver,
-        Func<string, bool> confirm,
+        Func<string, Task<bool>> confirm,
         Action<Action> dispatch,
         DocsSearchRules? docsRules = null)
     {
@@ -174,7 +174,7 @@ public partial class FaultsViewModel : ObservableObject
             return;
         }
         var who = string.Join(", ", selected.Select(m => m.Name));
-        if (!_confirm($"Clear fault codes from {who}? {ClearHint}"))
+        if (!await _confirm($"Clear fault codes from {who}? {ClearHint}"))
         {
             Status = "Nothing was cleared.";
             return;
@@ -190,7 +190,7 @@ public partial class FaultsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanScan))]
     private async Task ClearAllAsync()
     {
-        if (!_confirm($"Clear fault codes from all modules? {ClearHint}"))
+        if (!await _confirm($"Clear fault codes from all modules? {ClearHint}"))
         {
             Status = "Nothing was cleared.";
             return;

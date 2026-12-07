@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PsaScan.App.Views.ConfirmDialog"
+        Title="PSA Scan"
+        Width="420" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="20" Spacing="16">
+        <TextBlock x:Name="MessageText" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button x:Name="YesButton" Content="Yes" Classes="accent" MinWidth="80" Click="OnYes" />
+            <Button x:Name="NoButton" Content="No" MinWidth="80" IsCancel="True" Click="OnNo" />
+            <Button x:Name="OkButton" Content="OK" Classes="accent" MinWidth="80" IsDefault="True" Click="OnNo" />
+        </StackPanel>
+    </StackPanel>
+</Window>

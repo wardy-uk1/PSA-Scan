@@ -1,6 +1,6 @@
 # PSA Scan
 
-PSA Scan is a free, open-source diagnostic tool for Windows, in the spirit of FORScan but for Citroën/Peugeot (PSA) cars. It talks to your car through a cheap OBD adapter and shows you, in plain English, what is wrong. It is licensed under GPL-3.0. "PSA Scan" is a working name and may change.
+PSA Scan is a free, open-source diagnostic tool for Windows, Linux and macOS, in the spirit of FORScan but for Citroën/Peugeot (PSA) cars. It talks to your car through a cheap OBD adapter and shows you, in plain English, what is wrong. It is licensed under GPL-3.0. "PSA Scan" is a working name and may change.
 
 ## Current status
 
@@ -19,8 +19,8 @@ Coding, adaptations and other write features do not exist yet.
 
 ## Supported adapters
 
-- ELM327 over USB.
-- ELM327 over Bluetooth (as a COM port).
+- ELM327 over USB (a serial port).
+- ELM327 over Bluetooth (as a serial port).
 - ELM327 over Wi-Fi.
 - J2534 pass-through adapters are planned, but not supported yet.
 
@@ -28,26 +28,43 @@ Many cheap ELM327 clones are unreliable. Reading faults and the VIN works even o
 
 USB and Bluetooth adapters connect at 38400 baud by default; pick 115200 under **Speed (baud)** on the Vehicle page if yours does not answer.
 
+## Platforms
+
+PSA Scan runs on Windows, Linux and macOS. Download the build for your system from the latest CI run on GitHub and unzip it. Keep the `data` and `servicebook` folders next to the program, because it reads its vehicle information from there.
+
+- **Windows:** run `PsaScan.exe`. Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway". USB and Bluetooth adapters appear as COM ports (for example `COM3`).
+- **Linux:** make the file runnable with `chmod +x PsaScan`, then run `./PsaScan`. To use a USB or Bluetooth serial adapter, add yourself to the `dialout` group with `sudo usermod -aG dialout $USER`, then log out and back in. Ports look like `/dev/ttyUSB0`.
+- **macOS:** the first time, right-click `PsaScan` and choose Open. On macOS 15 (Sequoia) and later, try to open the app once, then go to System Settings → Privacy & Security and click "Open Anyway" (or run `xattr -d com.apple.quarantine PsaScan` in Terminal). Ports look like `/dev/tty.usbserial-…`.
+- **J2534 is Windows-only for now.**
+
+To build it yourself with .NET 8, for example for Windows:
+`dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish`
+(use `linux-x64`, `osx-x64` or `osx-arm64` for the other systems).
+
 ## Getting started
 
-1. Get the program from the [Releases page](https://github.com/wardy-uk1/psa-scan/releases). There are two downloads:
+1. Get and run the program as described under **Platforms**. On Windows there are two downloads on the [Releases page](https://github.com/wardy-uk1/psa-scan/releases):
    - **Installer** (`...-setup.exe`): installs PSA Scan with a Start menu shortcut and an uninstaller. It installs just for you, so it doesn't need admin rights.
-   - **Portable** (`...-portable.zip`): nothing to install. Unzip it anywhere (even a USB stick) and run `PsaScan.exe`. Keep the `data` folder next to it, because the program reads its vehicle information from there.
-
-   Or build it yourself on Windows with .NET 8:
-   `dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish`
-2. Windows may warn that the app is unrecognised, because it isn't signed yet. Click **More info**, then **Run anyway**.
-3. On the **Vehicle** page, in the **Adapter type** list, choose **Simulator** to try it without a car, or pick your adapter and click **Connect**.
+   - **Portable** (`...-win-x64.zip`): nothing to install. Unzip it anywhere (even a USB stick) and run `PsaScan.exe`. Keep the `data` and `servicebook` folders next to it, because the program reads its vehicle information from there.
+2. On the **Vehicle** page, in the **Adapter type** list, choose **Simulator** to try it without a car, or pick your adapter and click **Connect**.
 
 ## Docs page (ServiceBook built in)
 
 The **Docs** page is [Citroën ServiceBook](https://github.com/wardy-uk1/Citroen-ServiceBook) running inside PSA Scan: repair procedures, parts diagrams and labour times, with search, My garage, bookmarks, printing and offline downloads.
 
+- It shows in a built-in viewer on Windows, macOS and Linux, using the system's own web engine (WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux). Where that isn't available, Docs opens in your web browser instead and the page says so. **Open in browser** at the top of the page works either way.
+  - **Linux:** the built-in viewer needs WebKitGTK, the `libwebkit2gtk-4.1` package (for example `sudo apt install libwebkit2gtk-4.1-0` on Ubuntu or Debian). Without it, Docs opens in your browser.
+  - **Windows:** the built-in viewer uses Microsoft's WebView2 Runtime, which ships with Windows 11 and most up-to-date Windows 10 PCs. Without it, Docs opens in your browser.
 - After you connect, it opens the documents for your car from its VIN. The first time, pick your version (for example 1.6 HDi); it's saved in My garage, so next time it goes straight there.
-- On the **Faults** page, click a fault code (or **Repair info**) to jump to the Docs page and search your car's documents for the part involved. Citroën's documents never mention fault codes, so PSA Scan searches by part name ("wheel speed sensor", "pre-heater plug", "EGR"…), using `data/docs/search-rules.json` and each module's `docsSearch` words.
-- PSA Scan shares ServiceBook for Windows' folder (`%APPDATA%\ServiceBook`), so your garage, bookmarks, service history and offline downloads are the same in both.
+- On the **Faults** page, click a fault code (or **Repair info**) to jump to the Docs page and search your car's documents for the part involved. Citroën's documents never mention fault codes, so PSA Scan searches by part name ("wheel speed sensor", "pre-heater plug", "EGR"…), using `data/docs/search-rules.json` and each module's `docsSearch` words. If Docs is open in your browser, keep that tab open: this works there too.
+- To save a document as a PDF, click Print on the document and choose **Save as PDF** (or Microsoft Print to PDF) as the printer. If printing does nothing in the built-in viewer, click **Open in browser** and print from there.
+- PSA Scan shares ServiceBook's own folder, so your garage, bookmarks, service history and offline downloads are the same in both:
+  - Windows: `%APPDATA%\ServiceBook`
+  - Linux: `~/.config/ServiceBook` (or `$XDG_CONFIG_HOME/ServiceBook`)
+  - macOS: `~/Library/Application Support/ServiceBook`
 - Documents are read from the community backup online, or from an offline download if you've made one (**Download for offline** on the car's page). PSA Scan itself contains none of Citroën's documentation.
-- It needs Microsoft's WebView2 Runtime, which comes with Windows 10 and 11. If it's missing, the page says so and links to the download.
+- The pages come from a small web server inside PSA Scan that only this computer can reach (127.0.0.1, with a random key for each run). It stops when PSA Scan closes.
+- Keep the `servicebook` folder next to the program, as with `data`.
 
 ServiceBook's screens are copied into `servicebook/` by `tools/update-servicebook.sh`; change them in the ServiceBook repository, then run the script again.
 
@@ -111,11 +128,10 @@ Rules for contributions:
 ## Building and testing
 
 ```
-dotnet test tests/PsaScan.Core.Tests
-dotnet test tests/PsaScan.Presentation.Tests
+dotnet test PsaScan.sln
 ```
 
-The core logic and tests build on any system with the .NET 8 SDK. The WPF app (`src/PsaScan.App`) needs Windows to run.
+The core logic and tests build on any system with the .NET 8 SDK. The app (`src/PsaScan.App`) is built with Avalonia and runs on Windows, Linux and macOS. The whole solution builds and tests on Linux with `dotnet build PsaScan.sln && dotnet test PsaScan.sln`.
 
 ## Credits
 
