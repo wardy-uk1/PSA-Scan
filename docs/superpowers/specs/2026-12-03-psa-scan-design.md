@@ -44,7 +44,7 @@ car and is published on GitHub so other owners can use it and add their cars.
 - Immobiliser, key programming, mileage changes (also legally sensitive — never).
 - Cars other than the C4 Picasso B78 in the first release (the format supports them; the
   data comes later).
-- Android/mobile version.
+- Android/mobile version (a cross-platform UI keeps it possible later).
 - Old VAN-bus PSA cars.
 - An LCARS theme (could come later as an optional skin; not in scope now).
 
@@ -223,6 +223,22 @@ Alan chose: **faults + live data, plus a few extras.**
    the BSI read will show the current towing setting; ask before building.
 12. **Multimedia unit coding (SMEG iV2):** first module after the BSI in the coding
    plan, with a real tester car (2016 Peugeot, model to be confirmed).
+13. **Linux and macOS support (added 2026-12-07, Alan's choices):** replace the WPF shell
+   with **Avalonia** so one set of screens runs on Windows, Linux and macOS (the Core and
+   Presentation projects are already cross-platform). Done **before** the J2534 build,
+   while there are only four screens. CI builds and publishes Windows, Linux and macOS
+   packages.
+14. **Coding-grade adapters off Windows (J2534 drivers are Windows-only), all three chosen:**
+   - **SocketCAN** on Linux: cheap USB-CAN adapters the OS already supports.
+   - **Direct USB support for one J2534 device** on all three systems (candidate: Tactrix
+     OpenPort 2.0; check that its protocol is open and documented first).
+   - **Our own ESP32-based PSA Scan adapter** with our firmware (USB / Wi-Fi / Bluetooth),
+     identical on every OS — its own hardware project and plan.
+   Windows keeps standard J2534 through the vendor drivers. The reliability test and
+   write gate apply to every adapter type.
+15. **Build order now:** Avalonia switch → J2534 (Windows) → live data → coding (safe test
+   setting, then towing, then SMEG) → service functions → SocketCAN / direct-USB adapter →
+   ESP32 adapter → Docs tab → actuator tests → flashing (later).
 
 ## 10. Left to the builder
 
