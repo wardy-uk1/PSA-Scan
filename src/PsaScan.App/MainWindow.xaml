@@ -1,0 +1,192 @@
+<ui:FluentWindow x:Class="PsaScan.App.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:views="clr-namespace:PsaScan.App.Views"
+                 Title="PSA Scan"
+                 Width="1180" Height="740" MinWidth="900" MinHeight="560"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round">
+    <!-- DataContext: ShellViewModel (set in MainWindow.xaml.cs). -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="PSA Scan" />
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ===== Sidebar ===== -->
+            <DockPanel Grid.Column="0" Margin="8,4,4,8">
+                <!-- Selected car at the top -->
+                <StackPanel DockPanel.Dock="Top" Margin="8,4,8,12">
+                    <TextBlock Text="Car" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" />
+                    <TextBlock FontWeight="SemiBold" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               Text="{Binding Connection.SelectedVehicle.Name, TargetNullValue='No car selected', FallbackValue='No car selected'}" />
+                </StackPanel>
+
+                <!-- Adapter status chip at the foot -->
+                <Border DockPanel.Dock="Bottom" Margin="4,8,4,0" Padding="10,8" CornerRadius="8">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource SystemFillColorNeutralBackgroundBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Connection.IsConnected}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <DockPanel>
+                        <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Margin="0,4,8,0" VerticalAlignment="Top">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{DynamicResource SystemFillColorNeutralBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Connection.IsConnected}" Value="True">
+                                            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <!-- Text comes from the style (no local Text, which would override the trigger). -->
+                        <TextBlock TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="Not connected" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Connection.IsConnected}" Value="True">
+                                            <Setter Property="Text" Value="{Binding Connection.Channel.Description, StringFormat='Connected – {0}'}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </DockPanel>
+                </Border>
+
+                <!-- Navigation: plain ListBox bound to ShellViewModel.NavItems / SelectedNav -->
+                <ListBox ItemsSource="{Binding NavItems}"
+                         SelectedItem="{Binding SelectedNav, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+                            <Setter Property="ToolTip" Value="{Binding ToolTip}" />
+                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+                            <Setter Property="Margin" Value="0,2" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="4,6">
+                                <ui:SymbolIcon FontSize="18" Margin="0,0,12,0">
+                                    <ui:SymbolIcon.Style>
+                                        <Style TargetType="ui:SymbolIcon">
+                                            <Setter Property="Symbol" Value="Circle24" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Title}" Value="Vehicle">
+                                                    <Setter Property="Symbol" Value="VehicleCar24" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Title}" Value="Faults">
+                                                    <Setter Property="Symbol" Value="Warning24" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Title}" Value="Live data">
+                                                    <Setter Property="Symbol" Value="DataLine24" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Title}" Value="Coding">
+                                                    <Setter Property="Symbol" Value="Code24" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Title}" Value="Service">
+                                                    <Setter Property="Symbol" Value="Wrench24" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Title}" Value="Log">
+                                                    <Setter Property="Symbol" Value="TextBulletListLtr24" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Title}" Value="Settings">
+                                                    <Setter Property="Symbol" Value="Settings24" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:SymbolIcon.Style>
+                                </ui:SymbolIcon>
+                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+
+            <!-- ===== Pages: one per enabled nav item, shown when selected (state is kept while hidden) ===== -->
+            <Border Grid.Column="1" Margin="4,4,8,8" Padding="20,16" CornerRadius="8"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid>
+                    <views:VehiclePage DataContext="{Binding Connection}">
+                        <views:VehiclePage.Style>
+                            <Style TargetType="views:VehiclePage">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.SelectedNav.Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="Vehicle">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </views:VehiclePage.Style>
+                    </views:VehiclePage>
+
+                    <views:FaultsPage DataContext="{Binding Faults}">
+                        <views:FaultsPage.Style>
+                            <Style TargetType="views:FaultsPage">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.SelectedNav.Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="Faults">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </views:FaultsPage.Style>
+                    </views:FaultsPage>
+
+                    <views:LogPage DataContext="{Binding Log}">
+                        <views:LogPage.Style>
+                            <Style TargetType="views:LogPage">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.SelectedNav.Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="Log">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </views:LogPage.Style>
+                    </views:LogPage>
+
+                    <views:SettingsPage>
+                        <views:SettingsPage.Style>
+                            <Style TargetType="views:SettingsPage">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.SelectedNav.Title, RelativeSource={RelativeSource AncestorType=Window}}" Value="Settings">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </views:SettingsPage.Style>
+                    </views:SettingsPage>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

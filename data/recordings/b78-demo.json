@@ -1,0 +1,142 @@
+[
+  {
+    "Time": "2026-12-03T10:00:00.020+00:00",
+    "Direction": "Request",
+    "CanId": "7E0",
+    "Data": "09 02",
+    "Note": "VIN read (OBD service 09, PID 02)"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.040+00:00",
+    "Direction": "Response",
+    "CanId": "7E8",
+    "Data": "49 02 01 56 46 37 53 43 39 48 44 38 46 4D 35 31 32 33 34 35",
+    "Note": null
+  },
+  {
+    "Time": "2026-12-03T10:00:00.060+00:00",
+    "Direction": "Request",
+    "CanId": "6A8",
+    "Data": "10 03",
+    "Note": "Engine: extended diagnostic session"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.080+00:00",
+    "Direction": "Response",
+    "CanId": "688",
+    "Data": "50 03 00 32 01 F4",
+    "Note": null
+  },
+  {
+    "Time": "2026-12-03T10:00:00.100+00:00",
+    "Direction": "Request",
+    "CanId": "6A8",
+    "Data": "19 02 09",
+    "Note": "Engine: P2463 current and stored"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.120+00:00",
+    "Direction": "Response",
+    "CanId": "688",
+    "Data": "59 02 FF 24 63 00 09",
+    "Note": null
+  },
+  {
+    "Time": "2026-12-03T10:00:00.140+00:00",
+    "Direction": "Request",
+    "CanId": "752",
+    "Data": "10 03",
+    "Note": "BSI: extended diagnostic session"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.160+00:00",
+    "Direction": "Response",
+    "CanId": "652",
+    "Data": "50 03 00 32 01 F4",
+    "Note": null
+  },
+  {
+    "Time": "2026-12-03T10:00:00.180+00:00",
+    "Direction": "Request",
+    "CanId": "752",
+    "Data": "19 02 09",
+    "Note": "BSI: no faults"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.200+00:00",
+    "Direction": "Response",
+    "CanId": "652",
+    "Data": "59 02 FF",
+    "Note": null
+  },
+  {
+    "Time": "2026-12-03T10:00:00.220+00:00",
+    "Direction": "Request",
+    "CanId": "6AD",
+    "Data": "10 03",
+    "Note": "ABS / ESP: extended diagnostic session"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.240+00:00",
+    "Direction": "Response",
+    "CanId": "68D",
+    "Data": "50 03 00 32 01 F4",
+    "Note": null
+  },
+  {
+    "Time": "2026-12-03T10:00:00.260+00:00",
+    "Direction": "Request",
+    "CanId": "6AD",
+    "Data": "19 02 09",
+    "Note": "ABS / ESP: C1A02 stored"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.280+00:00",
+    "Direction": "Response",
+    "CanId": "68D",
+    "Data": "59 02 FF 5A 02 00 08",
+    "Note": null
+  },
+  {
+    "Time": "2026-12-03T10:00:00.300+00:00",
+    "Direction": "Request",
+    "CanId": "6A8",
+    "Data": "14 FF FF FF",
+    "Note": "Engine: clear accepted (demo replays the same faults afterwards)"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.320+00:00",
+    "Direction": "Response",
+    "CanId": "688",
+    "Data": "54",
+    "Note": null
+  },
+  {
+    "Time": "2026-12-03T10:00:00.340+00:00",
+    "Direction": "Request",
+    "CanId": "752",
+    "Data": "14 FF FF FF",
+    "Note": "BSI: clear accepted (demo replays the same faults afterwards)"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.360+00:00",
+    "Direction": "Response",
+    "CanId": "652",
+    "Data": "54",
+    "Note": null
+  },
+  {
+    "Time": "2026-12-03T10:00:00.380+00:00",
+    "Direction": "Request",
+    "CanId": "6AD",
+    "Data": "14 FF FF FF",
+    "Note": "ABS / ESP: clear accepted (demo replays the same faults afterwards)"
+  },
+  {
+    "Time": "2026-12-03T10:00:00.400+00:00",
+    "Direction": "Response",
+    "CanId": "68D",
+    "Data": "54",
+    "Note": null
+  }
+]
