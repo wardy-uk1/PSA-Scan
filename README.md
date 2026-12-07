@@ -29,11 +29,13 @@ USB and Bluetooth adapters connect at 38400 baud by default; pick 115200 under *
 
 ## Getting started
 
-1. Get the program, either:
-   - download the `PsaScan-win-x64` artifact from the latest CI run on GitHub and unzip it, or
-   - build it yourself on Windows with .NET 8:
-     `dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish`
-2. Run `PsaScan.exe`. Keep the `data` folder next to it, because the program reads its vehicle information from there.
+1. Get the program from the [Releases page](https://github.com/wardy-uk1/psa-scan/releases). There are two downloads:
+   - **Installer** (`...-setup.exe`): installs PSA Scan with a Start menu shortcut and an uninstaller. It installs just for you, so it doesn't need admin rights.
+   - **Portable** (`...-portable.zip`): nothing to install. Unzip it anywhere (even a USB stick) and run `PsaScan.exe`. Keep the `data` folder next to it, because the program reads its vehicle information from there.
+
+   Or build it yourself on Windows with .NET 8:
+   `dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish`
+2. Windows may warn that the app is unrecognised, because it isn't signed yet. Click **More info**, then **Run anyway**.
 3. On the **Vehicle** page, in the **Adapter type** list, choose **Simulator** to try it without a car, or pick your adapter and click **Connect**.
 
 ## Safety notes

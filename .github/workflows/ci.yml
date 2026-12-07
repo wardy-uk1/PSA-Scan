@@ -5,6 +5,11 @@ on:
   pull_request:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)attach the portable zip and installer to, e.g. v0.1.0-alpha"
+        required: true
 
 permissions:
   contents: write
@@ -31,18 +36,40 @@ jobs:
       - name: Publish single-file exe
         run: dotnet publish src/PsaScan.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 
+      - name: Work out the version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.release.tag_name || inputs.tag }}"
+          if ($tag) { $v = $tag.TrimStart('v') } else { $v = "0.0.0-ci.${{ github.run_number }}" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Build portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path publish\* -DestinationPath "dist\PsaScan-${{ steps.ver.outputs.version }}-win-x64-portable.zip"
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" "/DSourceDir=$PWD\publish" "/DOutputDir=$PWD\dist" installer\PsaScan.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: PsaScan-win-x64
-          path: publish/
+          path: dist/
 
-      - name: Attach exe zip to the release
-        if: github.event_name == 'release'
+      - name: Attach portable zip and installer to the release
+        if: steps.ver.outputs.tag != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $zip = "PsaScan-${{ github.event.release.tag_name }}-win-x64.zip"
-          Compress-Archive -Path publish\* -DestinationPath $zip
-          gh release upload "${{ github.event.release.tag_name }}" $zip --clobber
+        run: gh release upload "${{ steps.ver.outputs.tag }}" (Get-ChildItem dist\*).FullName --clobber -R ${{ github.repository }}

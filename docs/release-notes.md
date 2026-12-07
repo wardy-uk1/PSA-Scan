@@ -4,7 +4,11 @@
 
 **First car:** Citroën C4 Picasso II (B78). Module data is **unverified** until it has been checked on real cars.
 
-**How to use:** download the zip below, unzip it and run `PsaScan.exe`. Keep the `data` folder next to it. Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway".
+**How to use:** pick one of the downloads below:
+- **Installer** (`-setup.exe`): run it to install PSA Scan with a Start menu shortcut and an uninstaller. No admin rights needed.
+- **Portable** (`-portable.zip`): unzip it anywhere and run `PsaScan.exe`. Keep the `data` folder next to it.
+
+Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway".
 
 **Testers:** with the ignition on, run *Scan all*, then *Save report* and *Save log*, and send both files to the developer.
 
