@@ -31,12 +31,15 @@ public sealed class ServiceBookFiles
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
 
-    /// <summary>ServiceBook's user folder on the given system, from the home and (Windows) roaming app-data folders.</summary>
+    /// <summary>ServiceBook's user folder on the given system.</summary>
+    /// <param name="os">The operating system.</param>
+    /// <param name="home">The user's home folder (used on macOS).</param>
+    /// <param name="appData">.NET's ApplicationData folder: %APPDATA% on Windows; on Linux $XDG_CONFIG_HOME,
+    /// or ~/.config without it (the same folder Electron gives ServiceBook).</param>
     public static string UserDirFor(OSPlatform os, string home, string appData)
     {
-        if (os == OSPlatform.Windows) return Path.Combine(appData, "ServiceBook");
         if (os == OSPlatform.OSX) return Path.Combine(home, "Library", "Application Support", "ServiceBook");
-        return Path.Combine(home, ".config", "ServiceBook"); // Linux and other Unix systems
+        return Path.Combine(appData, "ServiceBook"); // Windows, Linux and other Unix systems
     }
 
     private static OSPlatform CurrentOs() =>

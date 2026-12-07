@@ -1,19 +1,27 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
-using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace PsaScan.App.Docs;
 
 /// <summary>
-/// A private web server on 127.0.0.1 that shows ServiceBook's screens in any web view or browser,
-/// in place of WebView2's sb:// scheme and chrome.webview bridge:
+/// A private web server on 127.0.0.1 (Kestrel) that shows ServiceBook's screens in any web view or
+/// browser, in place of WebView2's sb:// scheme and chrome.webview bridge:
 /// <list type="bullet">
 /// <item><c>GET /*</c>: ServiceBook's screens (sbhost.js is added to every page; lib.js's sb://app/ becomes /).</item>
 /// <item><c>GET /data/&lt;repo&gt;/data/&lt;path&gt;</c>: documentation, from an offline download if there is one, otherwise from the community backup online.</item>
@@ -22,6 +30,8 @@ namespace PsaScan.App.Docs;
 /// </list>
 /// Only this run of PSA Scan can use it: every request needs a random token (in the entry URL, then a
 /// cookie), the Host header must be 127.0.0.1:&lt;port&gt;, and the API takes same-origin JSON POSTs only.
+/// Kestrel rather than HttpListener, because HttpListener on Windows goes through http.sys, which
+/// refuses ordinary users without a URL reservation.
 /// </summary>
 public sealed class DocsServer : IAsyncDisposable
 {
@@ -53,8 +63,7 @@ public sealed class DocsServer : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly object _lock = new();
     private readonly List<EventClient> _clients = new();
-    private HttpListener? _listener;
-    private Task _acceptLoop = Task.CompletedTask;
+    private WebApplication? _app;
     private JsonObject? _pendingOpen;
     private int _port;
     private bool _disposed;
@@ -82,9 +91,9 @@ public sealed class DocsServer : IAsyncDisposable
     /// <summary>The cookie that carries the token after the first page load (one per port, so two copies of PSA Scan don't clash).</summary>
     public string CookieName => $"psascan_{_port}";
 
-    private string Host => $"127.0.0.1:{_port}";
+    private string ExpectedHost => $"127.0.0.1:{_port}";
 
-    private string Origin => $"http://127.0.0.1:{_port}";
+    private string ExpectedOrigin => $"http://127.0.0.1:{_port}";
 
     public static HttpClient CreateDefaultHttp()
     {
@@ -103,38 +112,42 @@ public sealed class DocsServer : IAsyncDisposable
     }
 
     /// <summary>Starts listening on a free port on 127.0.0.1.</summary>
-    public Task StartAsync()
+    public async Task StartAsync()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_listener is not null) return Task.CompletedTask;
-        for (var attempt = 1; ; attempt++)
+        if (_app is not null) return;
+
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
-            var port = FreePort();
-            var listener = new HttpListener();
-            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-            try
-            {
-                listener.Start();
-            }
-            catch (HttpListenerException) when (attempt < 5)
-            {
-                listener.Close(); // another program took the port first: try another
-                continue;
-            }
-            _listener = listener;
-            _port = port;
-            break;
-        }
-        _acceptLoop = AcceptLoopAsync(_listener);
-        return Task.CompletedTask;
+            Args = Array.Empty<string>(),
+            ContentRootPath = _root,
+            EnvironmentName = Environments.Production,
+        });
+        builder.Logging.ClearProviders(); // PSA Scan is a desktop app: no console chatter
+        builder.Services.AddSingleton<IHostLifetime, QuietLifetime>(); // Ctrl+C and SIGTERM stay the app's own
+        builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(5));
+        builder.WebHost.ConfigureKestrel(o =>
+        {
+            o.Listen(IPAddress.Loopback, 0); // 127.0.0.1 only; the system picks a free port
+            o.AddServerHeader = false;
+            o.Limits.MaxRequestBodySize = MaxBody;
+            o.Limits.MaxRequestHeadersTotalSize = 64 * 1024;
+        });
+        var app = builder.Build();
+        app.Run(HandleAsync);
+        await app.StartAsync();
+
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses.FirstOrDefault()
+                      ?? throw new InvalidOperationException("The Docs server didn't say which port it's on.");
+        _port = new Uri(address).Port;
+        _app = app;
     }
 
-    private static int FreePort()
+    /// <summary>A host lifetime that leaves the process's signals alone (the default one would catch Ctrl+C).</summary>
+    private sealed class QuietLifetime : IHostLifetime
     {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        try { return ((IPEndPoint)probe.LocalEndpoint).Port; }
-        finally { probe.Stop(); }
+        public Task WaitForStartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     /// <summary>Opens the car with this VIN (or ServiceBook's home) and searches its documents.
@@ -155,52 +168,35 @@ public sealed class DocsServer : IAsyncDisposable
 
     private void OnPacksChanged(JsonObject state) => _ = BroadcastAsync("packs:state", state);
 
-    private async Task AcceptLoopAsync(HttpListener listener)
-    {
-        while (!_stop.IsCancellationRequested)
-        {
-            HttpListenerContext context;
-            try
-            {
-                context = await listener.GetContextAsync();
-            }
-            catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException)
-            {
-                return; // stopped
-            }
-            _ = Task.Run(() => HandleAsync(context));
-        }
-    }
-
-    private async Task HandleAsync(HttpListenerContext context)
+    private async Task HandleAsync(HttpContext context)
     {
         var req = context.Request;
         var res = context.Response;
-        var keepOpen = false;
         try
         {
-            res.Headers["Cache-Control"] = "no-store";
-            res.Headers["X-Content-Type-Options"] = "nosniff";
-            res.Headers["X-Frame-Options"] = "SAMEORIGIN";
+            res.Headers.CacheControl = "no-store";
+            res.Headers.XContentTypeOptions = "nosniff";
+            res.Headers.XFrameOptions = "SAMEORIGIN";
             res.Headers["Referrer-Policy"] = "no-referrer";
 
             // 1. Only this address (stops DNS rebinding: a web site whose name points at 127.0.0.1).
-            if (!string.Equals(req.Headers["Host"], Host, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(req.Headers.Host.ToString(), ExpectedHost, StringComparison.OrdinalIgnoreCase))
             {
                 await TextAsync(res, 403, "Forbidden");
                 return;
             }
 
             // 2. Only this run of PSA Scan: the token, first in the URL, then in the cookie.
-            var viaQuery = Matches(req.QueryString["t"]);
-            if (!viaQuery && !Matches(req.Cookies[CookieName]?.Value))
+            var viaQuery = req.Query.TryGetValue("t", out var t) && t.Count == 1 && Matches(t[0]);
+            if (!viaQuery && !Matches(req.Cookies[CookieName]))
             {
                 await TextAsync(res, 403, "Forbidden");
                 return;
             }
-            if (viaQuery) res.AppendHeader("Set-Cookie", $"{CookieName}={_token}; Path=/; HttpOnly; SameSite=Strict");
+            if (viaQuery) res.Headers.Append("Set-Cookie", $"{CookieName}={_token}; Path=/; HttpOnly; SameSite=Strict");
 
-            var raw = req.RawUrl ?? "/";
+            // The path exactly as sent (Kestrel's own Path has dot segments already folded away), decoded once.
+            var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "/";
             var q = raw.IndexOf('?');
             var path = Uri.UnescapeDataString(q < 0 ? raw : raw[..q]);
             if (!path.StartsWith('/') || path.Contains('\0'))
@@ -212,11 +208,10 @@ public sealed class DocsServer : IAsyncDisposable
             switch (path)
             {
                 case "/api/call":
-                    await ApiCallAsync(req, res);
+                    await ApiCallAsync(context);
                     return;
                 case "/api/events":
-                    keepOpen = true;
-                    await EventsAsync(req, res);
+                    await EventsAsync(context);
                     return;
             }
             if (path.StartsWith("/api/", StringComparison.Ordinal))
@@ -224,7 +219,7 @@ public sealed class DocsServer : IAsyncDisposable
                 await TextAsync(res, 404, "Not found");
                 return;
             }
-            if (req.HttpMethod != "GET")
+            if (!HttpMethods.IsGet(req.Method))
             {
                 await TextAsync(res, 405, "Method not allowed");
                 return;
@@ -235,48 +230,57 @@ public sealed class DocsServer : IAsyncDisposable
                 return;
             }
             var data = DataPath.Match(path);
-            if (data.Success) await DataAsync(res, data.Groups[1].Value, data.Groups[2].Value);
+            if (data.Success) await DataAsync(context, data.Groups[1].Value, data.Groups[2].Value);
             else await AssetAsync(res, path);
         }
-        catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException)
+        catch (Exception) when (context.RequestAborted.IsCancellationRequested || res.HasStarted)
         {
-            // the page went away mid-reply
+            context.Abort(); // the page went away mid-reply, or the reply was already on its way
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            try { await TextAsync(res, 500, ex.Message); } catch (Exception inner) when (inner is HttpListenerException or IOException or InvalidOperationException or ObjectDisposedException) { }
-        }
-        finally
-        {
-            if (!keepOpen) Close(res);
+            // Nothing about files or paths goes back to the page.
+            await TextAsync(res, 500, "Something went wrong in PSA Scan.");
         }
     }
 
     private bool Matches(string? candidate) =>
         candidate is not null && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(candidate), Encoding.ASCII.GetBytes(_token));
 
-    private static void Close(HttpListenerResponse res)
-    {
-        try { res.Close(); }
-        catch (Exception ex) when (ex is HttpListenerException or IOException or InvalidOperationException or ObjectDisposedException) { }
-    }
-
     private static string TypeOf(string path) => Mime.TryGetValue(Path.GetExtension(path), out var t) ? t : "application/octet-stream";
 
-    private static Task TextAsync(HttpListenerResponse res, int status, string text) =>
+    private static Task TextAsync(HttpResponse res, int status, string text) =>
         SendAsync(res, status, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(text));
 
-    private static async Task SendAsync(HttpListenerResponse res, int status, string type, byte[] body)
+    private static async Task SendAsync(HttpResponse res, int status, string type, byte[] body)
     {
         res.StatusCode = status;
         res.ContentType = type;
-        res.ContentLength64 = body.Length;
-        await res.OutputStream.WriteAsync(body);
+        res.ContentLength = body.Length;
+        await res.Body.WriteAsync(body);
+    }
+
+    /// <summary>Reads a file; a missing one is a 404, any other trouble a 500 (never an empty 200).</summary>
+    private static async Task<byte[]?> ReadOrAnswerAsync(HttpResponse res, string file)
+    {
+        try
+        {
+            return await File.ReadAllBytesAsync(file);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            await TextAsync(res, 404, "Not found");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await TextAsync(res, 500, "Couldn't read that file.");
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ ServiceBook's screens --
 
-    private async Task AssetAsync(HttpListenerResponse res, string path)
+    private async Task AssetAsync(HttpResponse res, string path)
     {
         var file = ServiceBookFiles.Inside(_root, path == "/" ? "index.html" : path.TrimStart('/'));
         if (file is null || !File.Exists(file))
@@ -284,7 +288,8 @@ public sealed class DocsServer : IAsyncDisposable
             await TextAsync(res, 404, "Not found");
             return;
         }
-        var bytes = await File.ReadAllBytesAsync(file);
+        var bytes = await ReadOrAnswerAsync(res, file);
+        if (bytes is null) return;
         var name = Path.GetFileName(file);
         if (name.Equals("lib.js", StringComparison.OrdinalIgnoreCase))
             bytes = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Replace("sb://app/", "/", StringComparison.Ordinal));
@@ -304,8 +309,11 @@ public sealed class DocsServer : IAsyncDisposable
     // ------------------------------------------------------------------ documentation --
 
     /// <summary>The offline download's copy if there is one, otherwise the live site's (503 when offline).</summary>
-    private async Task DataAsync(HttpListenerResponse res, string repo, string rel)
+    private async Task DataAsync(HttpContext context, string repo, string rel)
     {
+        var res = context.Response;
+        // Documentation is data: even if a file is HTML or SVG, it may not run scripts against the bridge.
+        res.Headers.ContentSecurityPolicy = "sandbox";
         var segments = rel.Split('/');
         if (rel.Contains('\\') || segments.Any(s => s is "" or "." or ".."))
         {
@@ -315,22 +323,24 @@ public sealed class DocsServer : IAsyncDisposable
         var local = _packs.Files.PackFile(repo, rel);
         if (local is not null)
         {
-            await SendAsync(res, 200, TypeOf(rel), await File.ReadAllBytesAsync(local));
+            var bytes = await ReadOrAnswerAsync(res, local);
+            if (bytes is not null) await SendAsync(res, 200, TypeOf(rel), bytes);
             return;
         }
         var url = $"{_liveBase}{repo}/data/{string.Join("/", segments.Select(Uri.EscapeDataString))}";
         byte[] body;
         try
         {
-            using var live = await _http().GetAsync(url, _stop.Token);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, context.RequestAborted);
+            using var live = await _http().GetAsync(url, cts.Token);
             if (!live.IsSuccessStatusCode)
             {
                 await TextAsync(res, (int)live.StatusCode, $"HTTP {(int)live.StatusCode}");
                 return;
             }
-            body = await live.Content.ReadAsByteArrayAsync(_stop.Token);
+            body = await live.Content.ReadAsByteArrayAsync(cts.Token);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !context.RequestAborted.IsCancellationRequested)
         {
             await TextAsync(res, 503, "Offline");
             return;
@@ -340,15 +350,16 @@ public sealed class DocsServer : IAsyncDisposable
 
     // ------------------------------------------------------------------ the bridge --
 
-    private async Task ApiCallAsync(HttpListenerRequest req, HttpListenerResponse res)
+    private async Task ApiCallAsync(HttpContext context)
     {
-        if (req.HttpMethod != "POST")
+        var req = context.Request;
+        var res = context.Response;
+        if (!HttpMethods.IsPost(req.Method))
         {
             await TextAsync(res, 405, "Method not allowed");
             return;
         }
-        var origin = req.Headers["Origin"];
-        if (origin is not null && origin != Origin)
+        if (req.Headers.TryGetValue("Origin", out var origin) && origin.ToString() != ExpectedOrigin)
         {
             await TextAsync(res, 403, "Forbidden");
             return;
@@ -359,7 +370,7 @@ public sealed class DocsServer : IAsyncDisposable
             await TextAsync(res, 415, "JSON only");
             return;
         }
-        if (req.ContentLength64 > MaxBody)
+        if (req.ContentLength > MaxBody)
         {
             await TextAsync(res, 413, "Too big");
             return;
@@ -371,7 +382,7 @@ public sealed class DocsServer : IAsyncDisposable
             using var body = new MemoryStream();
             var buffer = new byte[1 << 16];
             int n;
-            while ((n = await req.InputStream.ReadAsync(buffer)) > 0)
+            while ((n = await req.Body.ReadAsync(buffer, context.RequestAborted)) > 0)
             {
                 if (body.Length + n > MaxBody)
                 {
@@ -381,6 +392,11 @@ public sealed class DocsServer : IAsyncDisposable
                 body.Write(buffer, 0, n);
             }
             call = JsonNode.Parse(body.ToArray()) as JsonObject ?? throw new JsonException("not an object");
+        }
+        catch (BadHttpRequestException ex)
+        {
+            await TextAsync(res, ex.StatusCode, "Bad request");
+            return;
         }
         catch (JsonException)
         {
@@ -396,44 +412,41 @@ public sealed class DocsServer : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            reply["error"] = ex.Message;
+            reply["error"] = ex.Message; // the bridge's own messages, written for the page
         }
         await SendAsync(res, 200, Mime[".json"], Encoding.UTF8.GetBytes(reply.ToJsonString()));
     }
 
     // ------------------------------------------------------------------ events --
 
-    private sealed class EventClient(HttpListenerResponse response)
+    private sealed class EventClient(HttpResponse response)
     {
-        public HttpListenerResponse Response { get; } = response;
+        public HttpResponse Response { get; } = response;
         public SemaphoreSlim Lock { get; } = new(1, 1);
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    private async Task EventsAsync(HttpListenerRequest req, HttpListenerResponse res)
+    private async Task EventsAsync(HttpContext context)
     {
-        if (req.HttpMethod != "GET")
+        var res = context.Response;
+        if (!HttpMethods.IsGet(context.Request.Method))
         {
             await TextAsync(res, 405, "Method not allowed");
-            Close(res);
             return;
         }
         res.StatusCode = 200;
         res.ContentType = "text/event-stream; charset=utf-8";
-        res.SendChunked = true;
+        context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
         var client = new EventClient(res);
         JsonObject? pending;
         lock (_lock)
         {
-            if (_stop.IsCancellationRequested)
-            {
-                Close(res);
-                return;
-            }
+            if (_stop.IsCancellationRequested) return;
             _clients.Add(client);
             pending = _pendingOpen;
             _pendingOpen = null;
         }
+        using var gone = context.RequestAborted.Register(() => client.Done.TrySetResult());
         try
         {
             await WriteAsync(client, ": PSA Scan\nretry: 2000\n\n");
@@ -451,7 +464,10 @@ public sealed class DocsServer : IAsyncDisposable
         finally
         {
             lock (_lock) _clients.Remove(client);
-            Close(res);
+            // Wait out any write in progress and stop later ones: the response is finished once this returns.
+            await client.Lock.WaitAsync();
+            client.Done.TrySetResult();
+            client.Lock.Release();
         }
     }
 
@@ -464,10 +480,10 @@ public sealed class DocsServer : IAsyncDisposable
         try
         {
             if (client.Done.Task.IsCompleted) return;
-            await client.Response.OutputStream.WriteAsync(bytes);
-            await client.Response.OutputStream.FlushAsync();
+            await client.Response.Body.WriteAsync(bytes);
+            await client.Response.Body.FlushAsync();
         }
-        catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException)
         {
             client.Done.TrySetResult(); // the page went away
         }
@@ -498,12 +514,10 @@ public sealed class DocsServer : IAsyncDisposable
             clients = _clients.ToArray();
         }
         foreach (var client in clients) client.Done.TrySetResult();
-        var listener = _listener;
-        if (listener is not null)
+        if (_app is { } app)
         {
-            try { listener.Stop(); } catch (ObjectDisposedException) { }
-            listener.Close();
+            await app.StopAsync();
+            await app.DisposeAsync();
         }
-        await _acceptLoop;
     }
 }

@@ -14,6 +14,10 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Kestrel, for the Docs page's private web server (no http.sys, so no admin rights or URL reservations on Windows). -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\PsaScan.Presentation\PsaScan.Presentation.csproj" />
     <ProjectReference Include="..\PsaScan.Core\PsaScan.Core.csproj" />
   </ItemGroup>

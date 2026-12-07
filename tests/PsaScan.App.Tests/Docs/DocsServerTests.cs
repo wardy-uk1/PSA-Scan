@@ -155,9 +155,7 @@ public sealed class DocsServerTests : IAsyncLifetime
         var req = new HttpRequestMessage(HttpMethod.Get, _server.EntryUrl);
         req.Headers.Host = host == "127.0.0.1" ? host : $"{host}:{Port}";
         var res = await _web.SendAsync(req);
-        // Our own check answers 403. Some HttpListener versions turn a foreign host away first
-        // (Linux's answers 404, "no listener for that host"): either way nothing is served.
-        ((int)res.StatusCode).Should().BeOneOf(400, 403, 404);
+        res.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         res.Headers.Contains("Set-Cookie").Should().BeFalse();
         (await res.Content.ReadAsStringAsync()).Should().NotContain("sbhost.js");
     }
@@ -297,6 +295,91 @@ public sealed class DocsServerTests : IAsyncLifetime
         data["search"]!.GetValue<string>().Should().Be("brake pad");
     }
 
+    /// <summary>Reads the stream until an event named <paramref name="name"/> arrives; returns its data.</summary>
+    private static async Task<JsonNode> NextEventAsync(StreamReader reader, string name)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        string? current = null;
+        while (true)
+        {
+            var line = await reader.ReadLineAsync(cts.Token) ?? throw new EndOfStreamException();
+            if (line.StartsWith("event: ", StringComparison.Ordinal)) current = line["event: ".Length..];
+            else if (line.StartsWith("data: ", StringComparison.Ordinal) && current == name) return JsonNode.Parse(line["data: ".Length..])!;
+            else if (line.Length == 0) current = null;
+        }
+    }
+
+    [Fact]
+    public async Task Events_PacksStateIsBroadcast()
+    {
+        await SignInAsync();
+        using var res = await _web.GetAsync(At("/api/events"), HttpCompletionOption.ResponseHeadersRead);
+        using var reader = new StreamReader(await res.Content.ReadAsStreamAsync());
+        (await reader.ReadLineAsync()).Should().StartWith(":");
+
+        // A downloaded model appears, then the page deletes another: ServiceBook's packs:state event follows.
+        var pack = Path.Combine(_files.PacksDir, Repo);
+        Directory.CreateDirectory(pack);
+        File.WriteAllText(Path.Combine(pack, ".complete"), "1234");
+        (await CallAsync("packs:delete", "ds-none"))["error"].Should().BeNull();
+
+        var state = await NextEventAsync(reader, "packs:state");
+        state["installed"]![Repo]!.GetValue<long>().Should().Be(1234);
+        state["jobs"].Should().BeOfType<JsonObject>();
+    }
+
+    [Fact]
+    public async Task DataRoute_NeedsTokenAndIsSandboxed()
+    {
+        var pack = Path.Combine(_files.PacksDir, Repo);
+        Directory.CreateDirectory(Path.Combine(pack, "docs"));
+        File.WriteAllText(Path.Combine(pack, ".complete"), "10");
+        File.WriteAllText(Path.Combine(pack, "docs", "A.json"), "{\"from\":\"pack\"}");
+        File.WriteAllText(Path.Combine(pack, "docs", "evil.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>");
+
+        using var stranger = new HttpClient();
+        var refused = await stranger.GetAsync(At($"/data/{Repo}/data/docs/A.json"));
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await refused.Content.ReadAsStringAsync()).Should().NotContain("pack");
+        (await stranger.GetAsync(At("/data/ds-other/data/docs/X.json"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        _live.Requests.Should().BeEmpty();
+
+        await SignInAsync();
+        var svg = await _web.GetAsync(At($"/data/{Repo}/data/docs/evil.svg"));
+        svg.StatusCode.Should().Be(HttpStatusCode.OK);
+        svg.Headers.GetValues("Content-Security-Policy").Should().ContainSingle().Which.Should().Be("sandbox");
+        var css = await _web.GetAsync(At("/app.css"));
+        css.Headers.Contains("Content-Security-Policy").Should().BeFalse("ServiceBook's own screens must still run");
+    }
+
+    [Fact]
+    public async Task UnreadableFile_Answers500WithoutDetails()
+    {
+        if (OperatingSystem.IsWindows()) return; // file modes are a Unix thing
+        var file = Path.Combine(_root, "locked.css");
+        File.WriteAllText(file, "x");
+        File.SetUnixFileMode(file, UnixFileMode.None);
+        try
+        {
+            try
+            {
+                File.ReadAllBytes(file);
+                return; // running as root: the file can't be made unreadable, nothing to test
+            }
+            catch (UnauthorizedAccessException) { }
+
+            await SignInAsync();
+            var res = await _web.GetAsync(At("/locked.css"));
+            res.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+            var body = await res.Content.ReadAsStringAsync();
+            body.Should().NotBeEmpty().And.NotContain(_dir).And.NotContain("locked.css");
+        }
+        finally
+        {
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
     [Fact]
     public async Task Dispose_FreesPort()
     {
@@ -318,8 +401,11 @@ public sealed class DocsServerTests : IAsyncLifetime
     {
         ServiceBookFiles.UserDirFor(OSPlatform.Windows, "/home/alan", @"C:\Users\alan\AppData\Roaming")
             .Should().Be(Path.Combine(@"C:\Users\alan\AppData\Roaming", "ServiceBook"));
-        ServiceBookFiles.UserDirFor(OSPlatform.Linux, "/home/alan", "/ignored")
-            .Should().Be(Path.Combine("/home/alan", ".config", "ServiceBook"));
+        // On Linux .NET's ApplicationData is $XDG_CONFIG_HOME, or ~/.config without it.
+        ServiceBookFiles.UserDirFor(OSPlatform.Linux, "/home/alan", "/home/alan/.config")
+            .Should().Be(Path.Combine("/home/alan/.config", "ServiceBook"));
+        ServiceBookFiles.UserDirFor(OSPlatform.Linux, "/home/alan", "/xdg")
+            .Should().Be(Path.Combine("/xdg", "ServiceBook"));
         ServiceBookFiles.UserDirFor(OSPlatform.OSX, "/Users/alan", "/ignored")
             .Should().Be(Path.Combine("/Users/alan", "Library", "Application Support", "ServiceBook"));
         var files = new ServiceBookFiles("/u/ServiceBook", "/app/servicebook");
