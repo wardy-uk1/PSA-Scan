@@ -40,7 +40,7 @@ car and is published on GitHub so other owners can use it and add their cars.
 
 ## 3. Non-goals (for now)
 
-- ECU flashing / software updates / remapping.
+- ECU flashing / software updates / remapping (for now — see roadmap item 10; remapping stays out).
 - Immobiliser, key programming, mileage changes (also legally sensitive — never).
 - Cars other than the C4 Picasso B78 in the first release (the format supports them; the
   data comes later).
@@ -207,6 +207,15 @@ Alan chose: **faults + live data, plus a few extras.**
    0x2F / 0x31 or KWP 0x30, so it is a write-class feature: same safety rules as coding
    (WriteGate, confirmation, preconditions such as engine off / speed 0, automatic stop
    after a timeout). Its own plan after service functions.
+10. **Software updates / flashing (added 2026-12-07, considered later):** only after J2534
+   and coding are solid. Rules if it goes ahead: J2534 only (never ELM327); the user
+   supplies the software file themselves (PSA firmware is never included or
+   distributed); battery-voltage check and charger warning; start with ONE module
+   family that can recover from an interrupted flash; per-module flash sequences
+   tested on real cars first. Motivating case: a tester's SMEG iV2 head unit (CarPlay),
+   though a manufacturer USB-stick update may make flashing unnecessary there.
+11. **Multimedia unit coding (SMEG iV2):** first module after the BSI in the coding
+   plan, with a real tester car (2016 Peugeot, model to be confirmed).
 
 ## 10. Left to the builder
 
