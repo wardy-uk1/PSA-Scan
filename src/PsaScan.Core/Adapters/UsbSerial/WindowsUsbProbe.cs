@@ -5,6 +5,11 @@ namespace PsaScan.Core.Adapters.UsbSerial;
 /// <summary>
 /// Windows: reads <c>pnputil /enum-devices</c> output for serial ports and for devices with a problem.
 /// A known chip in Ports with "(COMn)" → Ok; a known chip with a problem or outside Ports → NoDriver.
+/// <para>
+/// pnputil's labels are localised (e.g. German "Klassenname: Anschlüsse (COM &amp; LPT)"), so nothing here depends on
+/// label text: a device from the <c>/class Ports</c> query is a port by definition, the COM name is any value carrying
+/// "(COMn)", and a problem code is recognised by its value ("28 (0x1C) [CM_PROB_...]").
+/// </para>
 /// </summary>
 public sealed partial class WindowsUsbProbe(ICommandRunner runner) : IUsbProbe
 {
@@ -23,6 +28,10 @@ public sealed partial class WindowsUsbProbe(ICommandRunner runner) : IUsbProbe
     [GeneratedRegex(@"^\s*([^:]+?)\s*:\s*(.*?)\s*$")]
     private static partial Regex FieldRegex();
 
+    // Problem code value, whatever the label's language: "28 (0x1C) [CM_PROB_FAILED_INSTALL]" or "28 (0x1C)".
+    [GeneratedRegex(@"^\d+\s*\(0x[0-9A-F]+\)", RegexOptions.IgnoreCase)]
+    private static partial Regex ProblemCodeRegex();
+
     public Task<ProbeResult> ProbeAsync(CancellationToken ct) => UsbSerialProbe.Guarded(async () =>
     {
         var ports = await runner.RunAsync(Pnputil, PortsArgs, UsbSerialProbe.CommandTimeout, ct).ConfigureAwait(false);
@@ -40,19 +49,20 @@ public sealed partial class WindowsUsbProbe(ICommandRunner runner) : IUsbProbe
 
         // Same device can appear in both lists (a port with a problem): the problem listing wins.
         var byInstance = new Dictionary<string, DetectedAdapter>(StringComparer.OrdinalIgnoreCase);
-        foreach (var d in ParseDevices(ports.StdOut)) Add(byInstance, d, fromProblemList: false);
-        foreach (var d in ParseDevices(problems.StdOut)) Add(byInstance, d, fromProblemList: true);
+        foreach (var d in ParseDevices(ports.StdOut)) Add(byInstance, d, fromPortsList: true, fromProblemList: false);
+        foreach (var d in ParseDevices(problems.StdOut)) Add(byInstance, d, fromPortsList: false, fromProblemList: true);
         return new ProbeResult(byInstance.Values.ToList(), null);
     });
 
-    private static void Add(Dictionary<string, DetectedAdapter> found, Device d, bool fromProblemList)
+    private static void Add(Dictionary<string, DetectedAdapter> found, Device d, bool fromPortsList, bool fromProblemList)
     {
         var m = VidPidRegex().Match(d.InstanceId);
         if (!m.Success || !KnownChips.TryFind(m.Groups[1].Value, m.Groups[2].Value, out var chip)) return;
 
         var vidPid = KnownChips.VidPid(m.Groups[1].Value, m.Groups[2].Value);
         var com = ComRegex().Match(d.Description);
-        var isPort = string.Equals(d.ClassName, "Ports", StringComparison.OrdinalIgnoreCase);
+        // Came from the /class Ports query → a port, whatever language the "Class Name" label is in.
+        var isPort = fromPortsList || string.Equals(d.ClassName, "Ports", StringComparison.OrdinalIgnoreCase);
         var hasProblem = fromProblemList || d.ProblemCode is not null;
 
         DetectedAdapter adapter = !hasProblem && isPort && com.Success
@@ -86,6 +96,8 @@ public sealed partial class WindowsUsbProbe(ICommandRunner runner) : IUsbProbe
             fields.TryGetValue("class name", out var cls);
             fields.TryGetValue("status", out var status);
             fields.TryGetValue("problem code", out var problem);
+            // Localised problem-code label: fall back to a value shaped like "28 (0x1C) [...]".
+            problem ??= fields.Values.FirstOrDefault(v => ProblemCodeRegex().IsMatch(v));
             // Localised description label: fall back to any value carrying "(COMn)".
             desc ??= fields.Values.FirstOrDefault(v => ComRegex().IsMatch(v)) ?? "";
             devices.Add(new Device(instance, desc, cls, status, string.IsNullOrWhiteSpace(problem) ? null : problem));

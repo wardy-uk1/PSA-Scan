@@ -36,6 +36,34 @@ public class UsbSerialProbeTests
     }
 
     [Fact]
+    public async Task Windows_german_labels_working_ch340_is_ok()
+    {
+        // German Windows: "Klassenname" is localised and its value is "Anschlüsse (COM & LPT)", not "Ports".
+        var result = await new WindowsUsbProbe(Pnputil("pnputil-ports-ch340-ok-de.txt", "pnputil-problem-none.txt"))
+            .ProbeAsync(CancellationToken.None);
+
+        result.Error.Should().BeNull();
+        var a = result.Adapters.Should().ContainSingle().Subject;
+        a.Family.Should().Be(ChipFamily.Wch);
+        a.PortName.Should().Be("COM5");
+        a.Problem.Should().Be(AdapterProblem.Ok);
+    }
+
+    [Fact]
+    public async Task Windows_german_labels_problem_ch340_is_no_driver()
+    {
+        var result = await new WindowsUsbProbe(Pnputil("pnputil-ports-none.txt", "pnputil-problem-ch340-28-de.txt"))
+            .ProbeAsync(CancellationToken.None);
+
+        result.Error.Should().BeNull();
+        var a = result.Adapters.Should().ContainSingle().Subject;
+        a.Family.Should().Be(ChipFamily.Wch);
+        a.Problem.Should().Be(AdapterProblem.NoDriver);
+        a.PortName.Should().BeNull();
+        a.Detail.Should().Contain("28");
+    }
+
+    [Fact]
     public async Task Windows_crlf_output_parsed()
     {
         var result = await new WindowsUsbProbe(Pnputil("pnputil-ports-ch340-ok-crlf.txt", "pnputil-problem-none.txt"))
