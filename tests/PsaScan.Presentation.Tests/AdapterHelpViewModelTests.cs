@@ -148,6 +148,74 @@ public class AdapterHelpViewModelTests
         var issue = vm.Issues.Single();
         issue.Title.Should().Be("An old CH340/CH341 driver is stopping your adapter from appearing.");
         issue.Explanation.Should().Contain(path).And.Contain("restart your Mac");
+        issue.Command.Should().Be("sudo rm -rf \"/Library/Extensions/usbserial.kext\"");
+    }
+
+    [Fact]
+    public async Task Clashing_dext_has_no_command_and_explains_uninstall()
+    {
+        var (vm, _, _, _, _, _) = Make(Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.ClashingDriver, null,
+            "/Library/DriverExtensions/cn.wch.CH34xVCPDriver.dext"));
+        await vm.CheckCommand.ExecuteAsync(null);
+        var issue = vm.Issues.Single();
+        issue.Command.Should().BeNull();
+        issue.Explanation.Should().Contain("uninstall").And.Contain("cn.wch.CH34xVCPDriver.dext").And.Contain("restart your Mac");
+    }
+
+    [Theory]
+    [InlineData("/Library/Extensions/usbserial.kext\" ; rm -rf ~ ; \"")]
+    [InlineData("/Library/Extensions/$HOME.kext")]
+    [InlineData("/Library/Extensions/`id`.kext")]
+    [InlineData("/Library/Extensions/usbserial.kext/")]
+    public async Task Clashing_unlisted_path_has_no_command(string path)
+    {
+        var (vm, _, _, _, _, _) = Make(Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.ClashingDriver, null, path));
+        await vm.CheckCommand.ExecuteAsync(null);
+        vm.Issues.Single().Command.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Post_install_port_refresh_and_all_mutations_run_inside_dispatch()
+    {
+        using var ui = new UiThread();
+        var probe = new FakeProbe { Result = new ProbeResult(new[] { Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.NoDriver) }, null) };
+        var installer = new FakeInstaller();
+        var vm = new AdapterHelpViewModel(probe, installer, _ => Task.CompletedTask, _ => Task.CompletedTask, ui.Dispatch, new Clock());
+        var offUi = new List<string>();
+        vm.PropertyChanged += (_, e) => { if (!ui.OnUi) offUi.Add(e.PropertyName!); };
+        vm.Issues.CollectionChanged += (_, _) => { if (!ui.OnUi) offUi.Add("Issues"); };
+        var refreshOnUi = new List<bool>();
+        vm.RefreshPorts = () => refreshOnUi.Add(ui.OnUi);
+
+        await Task.Run(() => vm.CheckCommand.ExecuteAsync(null));
+        var issue = vm.Issues.Single();
+        issue.PropertyChanged += (_, e) => { if (!ui.OnUi) offUi.Add(e.PropertyName!); };
+        probe.Result = new ProbeResult(Array.Empty<DetectedAdapter>(), null);
+        await Task.Run(() => issue.InstallDriverCommand.ExecuteAsync(null));
+
+        refreshOnUi.Should().Equal(true);
+        offUi.Should().BeEmpty();
+    }
+
+    private sealed class UiThread : IDisposable
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<Action> _q = new();
+        private readonly Thread _t;
+        public UiThread()
+        {
+            _t = new Thread(() => { foreach (var a in _q.GetConsumingEnumerable()) { _on = true; a(); _on = false; } }) { IsBackground = true };
+            _t.Start();
+        }
+        [ThreadStatic] private static bool _on;
+        public bool OnUi => _on;
+        public void Dispatch(Action a)
+        {
+            if (_on) { a(); return; }
+            using var done = new ManualResetEventSlim();
+            _q.Add(() => { try { a(); } finally { done.Set(); } });
+            done.Wait();
+        }
+        public void Dispose() { _q.CompleteAdding(); _t.Join(); }
     }
 
     [Fact]
@@ -214,7 +282,7 @@ public class AdapterHelpViewModelTests
     {
         var (vm, probe, installer, _, _, _) = Make(Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.NoDriver));
         var refreshes = 0;
-        vm.RefreshPorts = () => { refreshes++; return Task.CompletedTask; };
+        vm.RefreshPorts = () => refreshes++;
         await vm.CheckCommand.ExecuteAsync(null);
         var issue = vm.Issues.Single();
         probe.Result = new ProbeResult(new[] { Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.Ok, "COM5") }, null);
@@ -237,7 +305,7 @@ public class AdapterHelpViewModelTests
         var (vm, probe, installer, _, _, _) = Make(Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.NoDriver));
         installer.Result = new InstallResult(InstallOutcome.Cancelled, "Install cancelled.");
         var refreshes = 0;
-        vm.RefreshPorts = () => { refreshes++; return Task.CompletedTask; };
+        vm.RefreshPorts = () => refreshes++;
         await vm.CheckCommand.ExecuteAsync(null);
         var issue = vm.Issues.Single();
 

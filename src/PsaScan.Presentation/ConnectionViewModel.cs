@@ -31,7 +31,7 @@ public partial class ConnectionViewModel : ObservableObject
     {
         _listPorts = listPorts;
         AdapterHelp = adapterHelp;
-        if (adapterHelp is not null) adapterHelp.RefreshPorts = () => { UpdatePorts(); return Task.CompletedTask; };
+        if (adapterHelp is not null) adapterHelp.RefreshPorts = UpdatePorts;
         _database = database;
         _log = log;
         _factory = channelFactory;

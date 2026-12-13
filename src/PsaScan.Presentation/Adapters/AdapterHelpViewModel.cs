@@ -15,7 +15,7 @@ namespace PsaScan.Presentation.Adapters;
 /// (The app's traffic log is for ELM327 traffic, so probe errors are not written to it.)
 /// </para>
 /// <para>
-/// After a successful driver install the view-model re-probes and then calls <see cref="RefreshPorts"/>, which
+/// After a successful driver install the view-model re-probes and then calls <see cref="RefreshPorts"/> (inside dispatch, on the UI thread), which
 /// ConnectionViewModel sets so the port list is re-read.
 /// </para>
 /// </summary>
@@ -58,7 +58,7 @@ public partial class AdapterHelpViewModel : ObservableObject
     public string? LastProbeError { get; private set; }
 
     /// <summary>Set by ConnectionViewModel: re-reads the serial port list. Called after a successful driver install.</summary>
-    public Func<Task>? RefreshPorts { get; set; }
+    public Action? RefreshPorts { get; set; }
 
     /// <summary>The "Check my adapter" button: always runs a fresh probe (sharing one that is already running).</summary>
     [RelayCommand]
@@ -153,10 +153,11 @@ public partial class AdapterHelpViewModel : ObservableObject
 
         if (result.Outcome != InstallOutcome.Installed) return;
         await RunProbeAsync(force: true).ConfigureAwait(false);
-        if (RefreshPorts is { } refresh)
+        // The port list is bound to the UI: change it on the UI thread.
+        _dispatch(() =>
         {
-            try { await refresh().ConfigureAwait(false); }
+            try { RefreshPorts?.Invoke(); }
             catch (Exception) { /* a failed port refresh must not surface as a crash */ }
-        }
+        });
     }
 }

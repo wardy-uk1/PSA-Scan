@@ -63,6 +63,13 @@ public partial class AdapterIssueViewModel : ObservableObject
         LinkUrl = WchDriverInstaller.PageUrl;
     }
 
+    // Only these exact paths get a copyable command; anything else is explained in words.
+    private static readonly HashSet<string> RemovableKexts = new(StringComparer.Ordinal)
+    {
+        "/Library/Extensions/usbserial.kext",
+        "/Library/Extensions/CH34xVCPDriver.kext",
+    };
+
     private static (string Title, string Explanation, string? Command, string? LinkText, string? LinkUrl) Describe(DetectedAdapter a)
     {
         var chip = a.ChipName;
@@ -99,12 +106,20 @@ public partial class AdapterIssueViewModel : ObservableObject
                     "sudo systemctl stop brltty-udev.service && sudo systemctl mask brltty-udev.service", null, null);
             case AdapterProblem.ClashingDriver:
             {
-                var path = string.IsNullOrWhiteSpace(a.Detail) ? "an old WCH driver" : a.Detail!;
-                return ($"An old {chip} driver is stopping your adapter from appearing.",
-                    "macOS already includes a driver for this adapter, but an old driver from WCH is installed at "
-                    + $"{path} and gets in the way. Remove it (or use the uninstaller that came with it), "
+                var title = $"An old {chip} driver is stopping your adapter from appearing.";
+                var found = string.IsNullOrWhiteSpace(a.Detail) ? null : a.Detail;
+                if (found is not null && RemovableKexts.Contains(found))
+                    return (title,
+                        "macOS already includes a driver for this adapter, but an old driver from WCH is installed at "
+                        + $"{found} and gets in the way. Copy the command below, paste it into Terminal and press Enter, "
+                        + "then restart your Mac.",
+                        $"sudo rm -rf \"{found}\"", null, null);
+                var name = found is null ? "an old WCH driver" : Path.GetFileName(found.TrimEnd('/'));
+                return (title,
+                    "macOS already includes a driver for this adapter, but an old driver from WCH "
+                    + $"({name}) gets in the way. Open WCH's CH34x app (or drag it to the Bin) to uninstall the driver extension, "
                     + "then restart your Mac.",
-                    string.IsNullOrWhiteSpace(a.Detail) ? null : $"sudo rm -rf \"{a.Detail}\"", null, null);
+                    null, null, null);
             }
             default:
                 return ($"Your adapter ({chip}) is plugged in but no port appeared.",
