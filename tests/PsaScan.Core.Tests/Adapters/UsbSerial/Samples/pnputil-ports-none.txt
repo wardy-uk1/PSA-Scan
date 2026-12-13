@@ -1,0 +1,10 @@
+Microsoft PnP Utility
+
+Instance ID:                ACPI\PNP0501\0
+Device Description:         Communications Port (COM1)
+Class Name:                 Ports
+Class GUID:                 {4d36e978-e325-11ce-bfc1-08002be10318}
+Manufacturer Name:          (Standard port types)
+Status:                     Started
+Driver Name:                msports.inf
+

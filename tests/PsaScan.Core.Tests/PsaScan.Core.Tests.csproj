@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <None Include="..\..\data\**" CopyToOutputDirectory="PreserveNewest" LinkBase="data" />
+    <None Include="Adapters\UsbSerial\Samples\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

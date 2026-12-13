@@ -1,0 +1,10 @@
+Microsoft PnP Utility
+
+Instance ID:                FTDIBUS\VID_0403+PID_6001+A50285BIA\0000
+Device Description:         USB Serial Port (COM7)
+Class Name:                 Ports
+Class GUID:                 {4d36e978-e325-11ce-bfc1-08002be10318}
+Manufacturer Name:          FTDI
+Status:                     Started
+Driver Name:                oem17.inf
+

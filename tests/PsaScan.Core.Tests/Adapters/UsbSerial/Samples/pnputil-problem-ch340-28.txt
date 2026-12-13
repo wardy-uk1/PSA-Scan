@@ -1,0 +1,12 @@
+Microsoft PnP Utility
+
+Instance ID:                USB\VID_1A86&PID_7523\5&2b5c1f3&0&2
+Device Description:         USB Serial
+Class Name:                 Other devices
+Class GUID:                 {4d36e97e-e325-11ce-bfc1-08002be10318}
+Manufacturer Name:          
+Status:                     Problem
+Problem Code:               28 (0x1C) [CM_PROB_FAILED_INSTALL]
+Problem Status:             0xC0000490 [STATUS_PNP_FUNCTION_DRIVER_REQUIRED]
+Driver Name:                
+
