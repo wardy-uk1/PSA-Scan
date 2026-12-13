@@ -25,6 +25,9 @@
                     Command="{Binding InstallDriverCommand}" IsVisible="{Binding CanInstallDriver}" />
             <ProgressBar x:Name="InstallProgress" Minimum="0" Maximum="1" Value="{Binding InstallProgress}"
                          IsVisible="{Binding IsInstalling}" />
+            <!-- Only while downloading: once WCH's installer runs, the user closes its window instead. -->
+            <Button x:Name="CancelInstallButton" Content="Cancel" HorizontalAlignment="Left"
+                    Command="{Binding CancelInstallCommand}" IsVisible="{Binding CanCancelInstall}" />
             <TextBlock x:Name="InstallMessageText" Text="{Binding InstallMessage}" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextPrimaryBrush}"
                        IsVisible="{Binding InstallMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />

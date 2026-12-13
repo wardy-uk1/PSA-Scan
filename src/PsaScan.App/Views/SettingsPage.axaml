@@ -33,11 +33,14 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock x:Name="InstallNoticeText" Classes="statusLine" TextWrapping="Wrap"
+                       Text="{Binding AdapterHelp.InstallNotice}"
+                       IsVisible="{Binding AdapterHelp.InstallNotice, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
             <Separator Margin="0,20,0,12" />
             <TextBlock Text="About" Classes="sectionTitle" />
             <TextBlock Classes="statusLine"
-                       Text="PSA Scan is free, open-source software (GPL-3.0) for reading and clearing fault codes." />
+                       Text="PSA Scan is free, open-source software (GPL-3.0) for reading and clearing fault codes, viewing and recording live data, and fault snapshots." />
             <TextBlock Classes="statusLine"
                        Text="It never writes to the car's modules. Clearing fault codes is the only change it can make, and it always asks first." />
             <TextBlock Classes="statusLine"

@@ -15,13 +15,24 @@ namespace PsaScan.Presentation.Adapters;
 /// (The app's traffic log is for ELM327 traffic, so probe errors are not written to it.)
 /// </para>
 /// <para>
-/// After a successful driver install the view-model re-probes and then calls <see cref="RefreshPorts"/> (inside dispatch, on the UI thread), which
-/// ConnectionViewModel sets so the port list is re-read.
+/// After WCH's installer closes the view-model re-probes, sets <see cref="InstallNotice"/> from what the re-probe found
+/// (the adapter has a port now, or still has no driver) and then calls <see cref="RefreshPorts"/> (inside dispatch, on
+/// the UI thread), which ConnectionViewModel sets so the port list is re-read.
+/// </para>
+/// <para>
+/// While the driver downloads, the issue's Cancel button cancels the install. Probes run on the thread pool, never on
+/// the UI thread; their results are applied through dispatch.
 /// </para>
 /// </summary>
 public partial class AdapterHelpViewModel : ObservableObject
 {
     public static readonly TimeSpan CacheTime = TimeSpan.FromSeconds(5);
+
+    public const string InstalledNotice = "Driver installed. Unplug the adapter and plug it back in if it doesn't appear.";
+    public const string StillNoDriverNotice = "The driver installer has closed, but the adapter still has no driver. "
+                                              + "If you closed WCH's window without clicking INSTALL, try again.";
+    public const string CheckingNotice = "The driver installer has closed. Checking your adapter…";
+    public const string CancelledNotice = "Install cancelled.";
 
     private readonly IUsbProbe _probe;
     private readonly IDriverInstaller? _installer;
@@ -33,6 +44,7 @@ public partial class AdapterHelpViewModel : ObservableObject
     private readonly object _gate = new();
     private Task? _running;
     private DateTimeOffset? _lastDone;
+    private ProbeResult? _lastResult;
     private int _installs;
 
     public AdapterHelpViewModel(IUsbProbe probe, IDriverInstaller? installer, Func<string, Task> copyToClipboard,
@@ -51,7 +63,10 @@ public partial class AdapterHelpViewModel : ObservableObject
     public bool HasIssues => Issues.Count > 0;
 
     [ObservableProperty] private string? checkStatus;
-    /// <summary>The last install's outcome message; stays visible after the issue row has gone (the driver worked).</summary>
+    /// <summary>
+    /// The last install's outcome message, shown under the notes on the Vehicle page and in Settings. It stays visible
+    /// after the issue row has gone (the driver worked); cleared when a new install starts.
+    /// </summary>
     [ObservableProperty] private string? installNotice;
 
     /// <summary>Why the last check couldn't run, or null.</summary>
@@ -83,7 +98,8 @@ public partial class AdapterHelpViewModel : ObservableObject
         ProbeResult result;
         try
         {
-            result = await _probe.ProbeAsync(CancellationToken.None).ConfigureAwait(false);
+            // Off the UI thread: a probe may do synchronous work (start processes, read /sys) before its first await.
+            result = await Task.Run(() => _probe.ProbeAsync(CancellationToken.None)).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -93,6 +109,7 @@ public partial class AdapterHelpViewModel : ObservableObject
         lock (_gate)
         {
             _lastDone = _clock.GetUtcNow();
+            _lastResult = result;
             _running = null;
         }
         LastProbeError = result.Error;
@@ -129,35 +146,85 @@ public partial class AdapterHelpViewModel : ObservableObject
     {
         if (_installer is null) return;
         Interlocked.Increment(ref _installs);
-        _dispatch(() => { issue.IsInstalling = true; issue.InstallProgress = 0; issue.InstallMessage = null; });
         InstallResult result;
+        using (var cts = new CancellationTokenSource())
+        {
+            issue.InstallCancellation = cts;
+            _dispatch(() =>
+            {
+                InstallNotice = null;
+                issue.InstallMessage = null;
+                issue.InstallProgress = 0;
+                issue.IsInstalling = true;
+            });
+            try
+            {
+                var progress = new Progress<double>(p => _dispatch(() => issue.InstallProgress = p));
+                result = await _installer.InstallAsync(progress, cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                result = new InstallResult(InstallOutcome.Cancelled, CancelledNotice);
+            }
+            catch (Exception ex)
+            {
+                result = new InstallResult(InstallOutcome.LaunchFailed, $"Couldn't install the driver: {ex.Message.TrimEnd('.')}.");
+            }
+            finally
+            {
+                issue.InstallCancellation = null;
+            }
+        }
+
+        var installed = result.Outcome == InstallOutcome.Installed;
         try
         {
-            var progress = new Progress<double>(p => _dispatch(() => issue.InstallProgress = p));
-            result = await _installer.InstallAsync(progress, CancellationToken.None).ConfigureAwait(false);
+            _dispatch(() =>
+            {
+                issue.InstallMessage = installed ? CheckingNotice : result.Message;
+                InstallNotice = installed ? CheckingNotice : result.Message;
+                if (result.Outcome is InstallOutcome.DownloadFailed or InstallOutcome.BadSignature or InstallOutcome.LaunchFailed)
+                    issue.ShowDownloadPage();
+                issue.IsInstalling = false;
+            });
         }
-        catch (Exception ex)
+        finally
         {
-            result = new InstallResult(InstallOutcome.LaunchFailed, $"Couldn't install the driver: {ex.Message.TrimEnd('.')}.");
+            Interlocked.Decrement(ref _installs);   // notes can be replaced again
         }
 
-        _dispatch(() =>
-        {
-            issue.InstallMessage = result.Message;
-            InstallNotice = result.Message;
-            if (result.Outcome is InstallOutcome.DownloadFailed or InstallOutcome.BadSignature or InstallOutcome.LaunchFailed)
-                issue.ShowDownloadPage();
-            issue.IsInstalling = false;
-        });
-        Interlocked.Decrement(ref _installs);
+        if (!installed) return;
 
-        if (result.Outcome != InstallOutcome.Installed) return;
-        await RunProbeAsync(force: true).ConfigureAwait(false);
-        // The port list is bound to the UI: change it on the UI thread.
+        // WCH's installer gives no useful exit code, so what the adapter looks like now decides the message.
+        await FreshProbeAsync().ConfigureAwait(false);
+        ProbeResult? after;
+        lock (_gate) after = _lastResult;
+        var notice = AfterInstallNotice(after);
+
+        // The notice and the port list are bound to the UI: change them on the UI thread.
         _dispatch(() =>
         {
+            issue.InstallMessage = notice;
+            InstallNotice = notice;
             try { RefreshPorts?.Invoke(); }
             catch (Exception) { /* a failed port refresh must not surface as a crash */ }
         });
+    }
+
+    /// <summary>A probe that started after WCH's installer closed (one already running may have started before).</summary>
+    private async Task FreshProbeAsync()
+    {
+        Task? running;
+        lock (_gate) running = _running;
+        if (running is not null) await running.ConfigureAwait(false);
+        await RunProbeAsync(force: true).ConfigureAwait(false);
+    }
+
+    private static string AfterInstallNotice(ProbeResult? after)
+    {
+        var wch = after is { Error: null } ? after.Adapters.Where(a => a.Family == ChipFamily.Wch).ToList() : new List<DetectedAdapter>();
+        if (wch.Any(a => a.Problem == AdapterProblem.NoDriver)) return StillNoDriverNotice;
+        // Has a port now, or couldn't tell (unplugged, probe failed): the driver went in as far as PSA Scan can see.
+        return InstalledNotice;
     }
 }

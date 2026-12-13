@@ -38,12 +38,40 @@ public partial class AdapterIssueViewModel : ObservableObject
     [ObservableProperty] private double installProgress;
     [ObservableProperty] private string? installMessage;
 
-    partial void OnIsInstallingChanged(bool value) => InstallDriverCommand.NotifyCanExecuteChanged();
+    partial void OnIsInstallingChanged(bool value)
+    {
+        InstallDriverCommand.NotifyCanExecuteChanged();
+        OnCanCancelChanged();
+    }
+
+    partial void OnInstallProgressChanged(double value) => OnCanCancelChanged();
+
+    private void OnCanCancelChanged()
+    {
+        OnPropertyChanged(nameof(CanCancelInstall));
+        CancelInstallCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Set by <see cref="AdapterHelpViewModel"/> while an install runs; the Cancel button cancels it.</summary>
+    internal CancellationTokenSource? InstallCancellation { get; set; }
 
     [RelayCommand(CanExecute = nameof(CanInstall))]
     private Task InstallDriverAsync() => _install is null ? Task.CompletedTask : _install(this);
 
     private bool CanInstall() => CanInstallDriver && !IsInstalling;
+
+    /// <summary>
+    /// True while the driver is downloading. Once the download is complete WCH's installer starts, and it can't be
+    /// cancelled from PSA Scan (the user closes WCH's window instead), so the Cancel button goes away.
+    /// </summary>
+    public bool CanCancelInstall => IsInstalling && InstallProgress < 1.0;
+
+    [RelayCommand(CanExecute = nameof(CanCancelInstall))]
+    private void CancelInstall()
+    {
+        try { InstallCancellation?.Cancel(); }
+        catch (ObjectDisposedException) { /* the install has just finished */ }
+    }
 
     [RelayCommand]
     private async Task CopyAsync()

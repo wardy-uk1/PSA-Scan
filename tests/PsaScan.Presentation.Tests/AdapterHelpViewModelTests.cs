@@ -293,10 +293,164 @@ public class AdapterHelpViewModelTests
         probe.Calls.Should().Be(2);
         refreshes.Should().Be(1);
         vm.HasIssues.Should().BeFalse();
-        vm.InstallNotice.Should().Contain("Unplug the adapter");
+        vm.InstallNotice.Should().Be("Driver installed. Unplug the adapter and plug it back in if it doesn't appear.");
         vm.CheckStatus.Should().Be("Your adapter looks fine (COM5).");
         issue.IsInstalling.Should().BeFalse();
         issue.InstallProgress.Should().Be(0.5);
+    }
+
+    [Fact]
+    public async Task Install_closed_but_adapter_still_has_no_driver_says_try_again()
+    {
+        var (vm, probe, _, _, _, _) = Make(Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.NoDriver));
+        var refreshes = 0;
+        vm.RefreshPorts = () => refreshes++;
+        await vm.CheckCommand.ExecuteAsync(null);
+        var issue = vm.Issues.Single();
+        // The re-probe still finds no driver: the user closed WCH's window without clicking INSTALL.
+
+        await issue.InstallDriverCommand.ExecuteAsync(null);
+
+        probe.Calls.Should().Be(2);
+        vm.InstallNotice.Should().Be("The driver installer has closed, but the adapter still has no driver. "
+                                     + "If you closed WCH's window without clicking INSTALL, try again.");
+        vm.HasIssues.Should().BeTrue();
+        vm.Issues.Single().InstallDriverCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Install_notice_cleared_when_a_new_install_starts()
+    {
+        var blocking = new BlockingInstaller();
+        var vm2 = new AdapterHelpViewModel(new FakeProbe { Result = new ProbeResult(new[] { Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.NoDriver) }, null) },
+            blocking, _ => Task.CompletedTask, _ => Task.CompletedTask, a => a(), TimeProvider.System);
+        await vm2.CheckCommand.ExecuteAsync(null);
+        var first = vm2.Issues.Single().InstallDriverCommand.ExecuteAsync(null);
+        await blocking.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        blocking.Finish(new InstallResult(InstallOutcome.DownloadFailed, "failed"));
+        await first.WaitAsync(TimeSpan.FromSeconds(5));
+        vm2.InstallNotice.Should().Be("failed");
+
+        blocking.Reset();
+        var second = vm2.Issues.Single().InstallDriverCommand.ExecuteAsync(null);
+        await blocking.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm2.InstallNotice.Should().BeNull("an old outcome shouldn't sit beside a new install");
+        blocking.Finish(new InstallResult(InstallOutcome.DownloadFailed, "failed again"));
+        await second.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task Cancel_shown_only_while_downloading()
+    {
+        var installer = new BlockingInstaller();
+        var probe = new FakeProbe { Result = new ProbeResult(new[] { Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.NoDriver) }, null) };
+        var vm = new AdapterHelpViewModel(probe, installer, _ => Task.CompletedTask, _ => Task.CompletedTask, a => a(), TimeProvider.System);
+        await vm.CheckCommand.ExecuteAsync(null);
+        var issue = vm.Issues.Single();
+        issue.CanCancelInstall.Should().BeFalse("nothing is downloading yet");
+
+        var install = issue.InstallDriverCommand.ExecuteAsync(null);
+        await installer.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        issue.CanCancelInstall.Should().BeTrue();
+        issue.CancelInstallCommand.CanExecute(null).Should().BeTrue();
+
+        // Download done: WCH's installer is running now, and it can't be cancelled from PSA Scan.
+        issue.InstallProgress = 1.0;
+        issue.CanCancelInstall.Should().BeFalse();
+        issue.CancelInstallCommand.CanExecute(null).Should().BeFalse();
+
+        installer.Finish(new InstallResult(InstallOutcome.Installed, "Driver installed. Unplug the adapter and plug it back in."));
+        await install.WaitAsync(TimeSpan.FromSeconds(5));
+        issue.CanCancelInstall.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Cancel_during_download_says_cancelled_and_unfreezes_notes()
+    {
+        var installer = new BlockingInstaller();
+        var probe = new FakeProbe { Result = new ProbeResult(new[] { Ad(ChipFamily.Wch, "CH340/CH341", AdapterProblem.NoDriver) }, null) };
+        var vm = new AdapterHelpViewModel(probe, installer, _ => Task.CompletedTask, _ => Task.CompletedTask, a => a(), TimeProvider.System);
+        await vm.CheckCommand.ExecuteAsync(null);
+        var issue = vm.Issues.Single();
+
+        var install = issue.InstallDriverCommand.ExecuteAsync(null);
+        await installer.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        issue.CancelInstallCommand.Execute(null);
+        await install.WaitAsync(TimeSpan.FromSeconds(5));
+
+        installer.TokenWasCancelled.Should().BeTrue();
+        issue.InstallMessage.Should().Be("Install cancelled.");
+        vm.InstallNotice.Should().Be("Install cancelled.");
+        issue.IsInstalling.Should().BeFalse();
+        issue.CanCancelInstall.Should().BeFalse();
+        issue.InstallDriverCommand.CanExecute(null).Should().BeTrue();
+
+        // Notes are no longer frozen: a new check replaces the rows.
+        probe.Result = new ProbeResult(new[] { Ad(ChipFamily.Ftdi, "FTDI", AdapterProblem.NoDriver) }, null);
+        await vm.CheckCommand.ExecuteAsync(null);
+        vm.Issues.Should().ContainSingle().Which.Adapter.Family.Should().Be(ChipFamily.Ftdi);
+    }
+
+    [Fact]
+    public async Task Probe_runs_off_the_callers_thread()
+    {
+        var probe = new ContextRecordingProbe();
+        var vm = new AdapterHelpViewModel(probe, null, _ => Task.CompletedTask, _ => Task.CompletedTask, a => a(), TimeProvider.System);
+        var ui = new MarkerContext();
+        var previous = SynchronizationContext.Current;
+        Task check;
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try { check = vm.CheckCommand.ExecuteAsync(null); }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+
+        await check.WaitAsync(TimeSpan.FromSeconds(5));
+        probe.Context.Should().NotBeSameAs(ui, "the probe must not run on the UI thread's context");
+    }
+
+    /// <summary>Stands in for the UI thread's context: runs posted work on the pool, with itself as Current.</summary>
+    private sealed class MarkerContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => ThreadPool.QueueUserWorkItem(_ =>
+        {
+            SetSynchronizationContext(this);
+            d(state);
+        });
+    }
+
+    private sealed class ContextRecordingProbe : IUsbProbe
+    {
+        public SynchronizationContext? Context;
+        public Task<ProbeResult> ProbeAsync(CancellationToken ct)
+        {
+            Context = SynchronizationContext.Current;
+            return Task.FromResult(new ProbeResult(Array.Empty<DetectedAdapter>(), null));
+        }
+    }
+
+    /// <summary>Reports 0.5 then waits until <see cref="Finish"/> or until its token is cancelled (→ Cancelled).</summary>
+    private sealed class BlockingInstaller : IDriverInstaller
+    {
+        private TaskCompletionSource<InstallResult> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Started { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool TokenWasCancelled { get; private set; }
+
+        public void Finish(InstallResult r) => _done.TrySetResult(r);
+        public void Reset()
+        {
+            _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        public async Task<InstallResult> InstallAsync(IProgress<double>? progress, CancellationToken ct)
+        {
+            Started.TrySetResult();
+            using var reg = ct.Register(() =>
+            {
+                TokenWasCancelled = true;
+                _done.TrySetResult(new InstallResult(InstallOutcome.Cancelled, "Install cancelled."));
+            });
+            return await _done.Task;
+        }
     }
 
     [Fact]

@@ -60,6 +60,10 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!-- The last driver install's outcome; stays after the note has gone. -->
+                    <TextBlock x:Name="InstallNoticeText" Classes="statusLine" TextWrapping="Wrap"
+                               Text="{Binding AdapterHelp.InstallNotice}"
+                               IsVisible="{Binding AdapterHelp.InstallNotice, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </StackPanel>
 
                 <!-- Host and port: only for Wi-Fi -->
