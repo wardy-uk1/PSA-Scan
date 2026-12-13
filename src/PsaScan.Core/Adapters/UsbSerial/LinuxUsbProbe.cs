@@ -2,7 +2,7 @@ namespace PsaScan.Core.Adapters.UsbSerial;
 
 /// <summary>
 /// Linux: walks <c>/sys/bus/usb/devices</c> for known chips and the tty the kernel made for each.
-/// tty not openable → NoPermission (Detail = group to join); no tty while brltty is active → GrabbedByBrltty.
+/// tty without read/write access → NoPermission (Detail = group to join); no tty while brltty is active → GrabbedByBrltty.
 /// </summary>
 public sealed class LinuxUsbProbe(ICommandRunner runner, IFileSystemView fs) : IUsbProbe
 {
@@ -30,7 +30,7 @@ public sealed class LinuxUsbProbe(ICommandRunner runner, IFileSystemView fs) : I
             if (tty is not null)
             {
                 var port = "/dev/" + tty;
-                adapters.Add(fs.CanOpenReadWrite(port)
+                adapters.Add(fs.HasReadWriteAccess(port)
                     ? new DetectedAdapter(chip!.Family, chip.Name, vidPid, port, AdapterProblem.Ok, null)
                     : new DetectedAdapter(chip!.Family, chip.Name, vidPid, port, AdapterProblem.NoPermission, SerialGroup()));
                 continue;

@@ -73,6 +73,45 @@ public class UsbSerialProbeTests
     }
 
     [Fact]
+    public async Task Windows_no_ports_but_problem_ch340_is_no_driver()
+    {
+        var runner = new FakeCommandRunner()
+            .Answer("pnputil", PortsArgs, Sample("pnputil-ports-nodevices.txt"), exitCode: 259)
+            .Answer("pnputil", ProblemArgs, Sample("pnputil-problem-ch340-28.txt"));
+
+        var result = await new WindowsUsbProbe(runner).ProbeAsync(CancellationToken.None);
+
+        result.Error.Should().BeNull();
+        result.Adapters.Should().ContainSingle().Which.Problem.Should().Be(AdapterProblem.NoDriver);
+    }
+
+    [Fact]
+    public async Task Windows_nothing_found_with_nonzero_exits_is_no_devices_not_error()
+    {
+        var runner = new FakeCommandRunner()
+            .Answer("pnputil", PortsArgs, Sample("pnputil-ports-nodevices.txt"), exitCode: 259)
+            .Answer("pnputil", ProblemArgs, Sample("pnputil-problem-none.txt"), exitCode: 259);
+
+        var result = await new WindowsUsbProbe(runner).ProbeAsync(CancellationToken.None);
+
+        result.Error.Should().BeNull();
+        result.Adapters.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Windows_failing_with_no_output_at_all_gives_error()
+    {
+        var runner = new FakeCommandRunner()
+            .Answer("pnputil", PortsArgs, "", exitCode: 87)
+            .Answer("pnputil", ProblemArgs, "", exitCode: 87);
+
+        var result = await new WindowsUsbProbe(runner).ProbeAsync(CancellationToken.None);
+
+        result.Adapters.Should().BeEmpty();
+        result.Error.Should().Contain("pnputil");
+    }
+
+    [Fact]
     public async Task Windows_pnputil_missing_gives_error_not_throw()
     {
         var result = await new WindowsUsbProbe(new FakeCommandRunner()).ProbeAsync(CancellationToken.None);
@@ -136,9 +175,9 @@ public class UsbSerialProbeTests
     }
 
     [Fact]
-    public async Task Linux_ttyUSB_openable_is_ok()
+    public async Task Linux_ttyUSB_accessible_is_ok()
     {
-        var fs = LinuxCh340().Openable("/dev/ttyUSB0");
+        var fs = LinuxCh340().Accessible("/dev/ttyUSB0");
 
         var result = await new LinuxUsbProbe(new FakeCommandRunner(), fs).ProbeAsync(CancellationToken.None);
 
@@ -150,7 +189,7 @@ public class UsbSerialProbeTests
     }
 
     [Fact]
-    public async Task Linux_ttyUSB_not_openable_is_no_permission_with_dialout()
+    public async Task Linux_ttyUSB_not_accessible_is_no_permission_with_dialout()
     {
         var result = await new LinuxUsbProbe(new FakeCommandRunner(), LinuxCh340()).ProbeAsync(CancellationToken.None);
 
@@ -174,7 +213,7 @@ public class UsbSerialProbeTests
         var fs = new FakeFileSystemView()
             .File($"{Sys}/3-2/idVendor", "10c4").File($"{Sys}/3-2/idProduct", "ea60")
             .Dir($"{Sys}/3-2/3-2:1.0/tty/ttyUSB1")
-            .Openable("/dev/ttyUSB1");
+            .Accessible("/dev/ttyUSB1");
 
         var result = await new LinuxUsbProbe(new FakeCommandRunner(), fs).ProbeAsync(CancellationToken.None);
 
@@ -344,6 +383,17 @@ public class UsbSerialProbeTests
     public void ForCurrentOs_returns_a_probe()
     {
         UsbSerialProbe.ForCurrentOs(new FakeCommandRunner(), new FakeFileSystemView()).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Real_access_check_true_for_dev_null_and_missing_path()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var fs = new RealFileSystemView();
+
+        fs.HasReadWriteAccess("/dev/null").Should().BeTrue();
+        // ENOENT isn't a permission problem, so it must not be reported as one.
+        fs.HasReadWriteAccess("/dev/definitely-not-a-tty-xyz").Should().BeTrue();
     }
 
     [Fact]

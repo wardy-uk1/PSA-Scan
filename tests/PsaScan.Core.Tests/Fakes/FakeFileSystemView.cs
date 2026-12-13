@@ -2,12 +2,12 @@ using PsaScan.Core.Adapters.UsbSerial;
 
 namespace PsaScan.Core.Tests.Fakes;
 
-/// <summary>In-memory file tree: files with text, directories, devices that can or can't be opened.</summary>
+/// <summary>In-memory file tree: files with text, directories, devices we do or don't have read/write access to.</summary>
 public sealed class FakeFileSystemView : IFileSystemView
 {
     private readonly Dictionary<string, string> _files = new();
     private readonly HashSet<string> _dirs = new();
-    private readonly HashSet<string> _openable = new();
+    private readonly HashSet<string> _accessible = new();
     private readonly List<string> _unreadable = new();
 
     public FakeFileSystemView File(string path, string text = "")
@@ -24,9 +24,9 @@ public sealed class FakeFileSystemView : IFileSystemView
         return this;
     }
 
-    public FakeFileSystemView Openable(string devicePath)
+    public FakeFileSystemView Accessible(string devicePath)
     {
-        _openable.Add(devicePath);
+        _accessible.Add(devicePath);
         return this;
     }
 
@@ -70,5 +70,5 @@ public sealed class FakeFileSystemView : IFileSystemView
     }
 
     public string? ReadAllText(string p) { Check(p); return _files.TryGetValue(p, out var t) ? t : null; }
-    public bool CanOpenReadWrite(string devicePath) => _openable.Contains(devicePath);
+    public bool HasReadWriteAccess(string path) => _accessible.Contains(path);
 }

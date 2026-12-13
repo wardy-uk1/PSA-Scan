@@ -31,13 +31,16 @@ public sealed partial class WindowsUsbProbe(ICommandRunner runner) : IUsbProbe
         var problems = await runner.RunAsync(Pnputil, ProblemArgs, UsbSerialProbe.CommandTimeout, ct).ConfigureAwait(false);
         if (UsbSerialProbe.FailureReason(Pnputil, problems) is { } reason2) return ProbeResult.Failed(reason2);
 
-        var portDevices = ParseDevices(ports.StdOut);
-        if (ports.ExitCode != 0 && portDevices.Count == 0)
+        // pnputil exits non-zero (e.g. 259) with "No devices were found" when a query matches nothing, so the
+        // exit code alone never fails the check. Only when both queries failed and printed nothing at all
+        // is there nothing to go on.
+        if (ports.ExitCode != 0 && problems.ExitCode != 0
+            && string.IsNullOrWhiteSpace(ports.StdOut) && string.IsNullOrWhiteSpace(problems.StdOut))
             return ProbeResult.Failed($"{Pnputil} failed (exit code {ports.ExitCode})");
 
         // Same device can appear in both lists (a port with a problem): the problem listing wins.
         var byInstance = new Dictionary<string, DetectedAdapter>(StringComparer.OrdinalIgnoreCase);
-        foreach (var d in portDevices) Add(byInstance, d, fromProblemList: false);
+        foreach (var d in ParseDevices(ports.StdOut)) Add(byInstance, d, fromProblemList: false);
         foreach (var d in ParseDevices(problems.StdOut)) Add(byInstance, d, fromProblemList: true);
         return new ProbeResult(byInstance.Values.ToList(), null);
     });
