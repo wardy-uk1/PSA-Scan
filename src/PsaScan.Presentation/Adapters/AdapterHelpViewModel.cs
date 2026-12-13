@@ -159,7 +159,9 @@ public partial class AdapterHelpViewModel : ObservableObject
             });
             try
             {
-                var progress = new Progress<double>(p => _dispatch(() => issue.InstallProgress = p));
+                // Straight to dispatch (not Progress<T>, which adds a hop through the captured context that can
+                // deliver reports late or out of order).
+                var progress = new DispatchProgress(p => _dispatch(() => issue.InstallProgress = p));
                 result = await _installer.InstallAsync(progress, cts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -226,5 +228,10 @@ public partial class AdapterHelpViewModel : ObservableObject
         if (wch.Any(a => a.Problem == AdapterProblem.NoDriver)) return StillNoDriverNotice;
         // Has a port now, or couldn't tell (unplugged, probe failed): the driver went in as far as PSA Scan can see.
         return InstalledNotice;
+    }
+
+    private sealed class DispatchProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
     }
 }
