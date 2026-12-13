@@ -25,7 +25,11 @@ public interface IDriverInstaller
 /// in the temp folder (e.g. planted DLLs) sit next to it.
 /// </para>
 /// <para>
-/// Cancellation applies to the download and signature check only. Once the installer has started, PSA Scan
+/// The download fails (<see cref="InstallOutcome.DownloadFailed"/>) if no bytes arrive for the idle timeout
+/// (<see cref="DefaultIdleTimeout"/>, 30 s); a slow but steady download is never cut off.
+/// </para>
+/// <para>
+/// Cancellation applies to the download and signature check only (→ <see cref="InstallOutcome.Cancelled"/>). Once the installer has started, PSA Scan
 /// waits for it to exit (the user closes WCH's window); it can't be cancelled from PSA Scan.
 /// </para>
 /// </summary>
@@ -36,6 +40,8 @@ public sealed class WchDriverInstaller : IDriverInstaller
     public const string RequiredSignerOrganisation = "Nanjing Qinheng Microelectronics";
     public const long MaxDownloadBytes = 50L * 1024 * 1024;
     public const string InstallerFileName = "CH341SER.exe";
+    /// <summary>The download fails if no bytes arrive for this long.</summary>
+    public static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(30);
 
     private const string OrganisationOid = "2.5.4.10";
 
@@ -44,10 +50,12 @@ public sealed class WchDriverInstaller : IDriverInstaller
     private readonly IElevatedLauncher _launcher;
     private readonly Func<string> _tempFolder;
     private readonly bool _isWindows;
+    private readonly TimeSpan _idleTimeout;
 
     public WchDriverInstaller(HttpClient http, ISignatureVerifier verifier, IElevatedLauncher launcher,
-        Func<string> tempFolder, bool isWindows)
+        Func<string> tempFolder, bool isWindows, TimeSpan? idleTimeout = null)
     {
+        _idleTimeout = idleTimeout ?? DefaultIdleTimeout;
         _http = http;
         _verifier = verifier;
         _launcher = launcher;
@@ -75,9 +83,14 @@ public sealed class WchDriverInstaller : IDriverInstaller
                 // Keep a read-only handle that refuses writers/deleters until the installer has exited.
                 hold = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             }
+            catch (Exception) when (ct.IsCancellationRequested)
+            {
+                // The user pressed Cancel while downloading.
+                return new InstallResult(InstallOutcome.Cancelled, "Install cancelled.");
+            }
             catch (Exception)
             {
-                // No internet, proxy, HTTP error, non-HTTPS, too big, disk error or cancelled.
+                // No internet, proxy, HTTP error, non-HTTPS, too big, disk error or stalled (no bytes for the idle timeout).
                 return new InstallResult(InstallOutcome.DownloadFailed,
                     $"Couldn't download the driver from WCH. You can get it yourself from {PageUrl}.");
             }
@@ -161,8 +174,11 @@ public sealed class WchDriverInstaller : IDriverInstaller
     private async Task DownloadAsync(string path, IProgress<double>? progress, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, DownloadUrl);
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
-            .ConfigureAwait(false);
+        HttpResponseMessage response;
+        using (var headersIdle = Idle(ct))
+            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, headersIdle.Token)
+                .WaitAsync(headersIdle.Token).ConfigureAwait(false);
+        using var _ = response;
         response.EnsureSuccessStatusCode();
 
         // Redirects are followed by the handler; wherever we ended up must still be HTTPS.
@@ -181,9 +197,15 @@ public sealed class WchDriverInstaller : IDriverInstaller
         var buffer = new byte[81920];
         long done = 0;
         progress?.Report(0);
-        int read;
-        while ((read = await source.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        while (true)
         {
+            // A fresh idle timer for every read: the download fails only if a single read waits that long.
+            // WaitAsync also covers a stream that ignores its token.
+            int read;
+            using (var idle = Idle(ct))
+                read = await source.ReadAsync(buffer, idle.Token).AsTask().WaitAsync(idle.Token).ConfigureAwait(false);
+            if (read == 0) break;
+
             done += read;
             if (done > MaxDownloadBytes) throw new InvalidOperationException("Download is too big.");
             await target.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
@@ -195,6 +217,14 @@ public sealed class WchDriverInstaller : IDriverInstaller
 
         ct.ThrowIfCancellationRequested();
         progress?.Report(1.0);
+    }
+
+    /// <summary>Cancelled by <paramref name="ct"/> or after <see cref="_idleTimeout"/> with nothing received.</summary>
+    private CancellationTokenSource Idle(CancellationToken ct)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(_idleTimeout);
+        return cts;
     }
 
     private static void TryDeleteFolder(string dir)

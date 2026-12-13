@@ -20,8 +20,9 @@ public sealed class WchDriverInstallerTests : IDisposable
         try { Directory.Delete(_temp, recursive: true); } catch { /* best effort */ }
     }
 
-    private WchDriverInstaller Make(FakeHandler handler, FakeVerifier verifier, FakeLauncher launcher, bool isWindows = true) =>
-        new(new HttpClient(handler), verifier, launcher, () => _temp, isWindows);
+    private WchDriverInstaller Make(FakeHandler handler, FakeVerifier verifier, FakeLauncher launcher, bool isWindows = true,
+        TimeSpan? idleTimeout = null) =>
+        new(new HttpClient(handler), verifier, launcher, () => _temp, isWindows, idleTimeout);
 
     private void TempShouldBeEmpty() => Directory.GetFileSystemEntries(_temp).Should().BeEmpty();
 
@@ -189,7 +190,7 @@ public sealed class WchDriverInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task Cancel_during_download_deletes_file()
+    public async Task Cancel_during_download_is_cancelled_and_deletes_file()
     {
         using var cts = new CancellationTokenSource();
         var handler = new FakeHandler(_ => FakeHandler.Response(
@@ -199,9 +200,89 @@ public sealed class WchDriverInstallerTests : IDisposable
 
         var result = await Make(handler, verifier, launcher).InstallAsync(null, cts.Token);
 
+        result.Outcome.Should().Be(InstallOutcome.Cancelled);
+        result.Message.Should().Be("Install cancelled.");
+        verifier.CheckedPath.Should().BeNull();
+        launcher.LaunchedPath.Should().BeNull();
+        TempShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Default_idle_timeout_is_30_seconds()
+    {
+        WchDriverInstaller.DefaultIdleTimeout.Should().Be(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public async Task Stalled_body_is_download_failed_after_idle_timeout()
+    {
+        // Some bytes arrive, then nothing more: the connection is open but stalled.
+        var handler = new FakeHandler(_ => FakeHandler.Response(new StalledStream(Payload, stallAfter: 20_000), Payload.Length));
+        var verifier = new FakeVerifier(new SignatureCheck(true, Wch, null));
+        var launcher = new FakeLauncher();
+        var started = DateTime.UtcNow;
+
+        var result = await Make(handler, verifier, launcher, idleTimeout: TimeSpan.FromMilliseconds(300))
+            .InstallAsync(null, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
         result.Outcome.Should().Be(InstallOutcome.DownloadFailed);
         result.Message.Should().Contain(WchDriverInstaller.PageUrl);
+        (DateTime.UtcNow - started).Should().BeLessThan(TimeSpan.FromSeconds(5));
         verifier.CheckedPath.Should().BeNull();
+        launcher.LaunchedPath.Should().BeNull();
+        TempShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task No_response_headers_is_download_failed_after_idle_timeout()
+    {
+        var installer = new WchDriverInstaller(new HttpClient(new SilentHandler()), new FakeVerifier(new SignatureCheck(true, Wch, null)),
+            new FakeLauncher(), () => _temp, isWindows: true, idleTimeout: TimeSpan.FromMilliseconds(300));
+
+        var result = await installer.InstallAsync(null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        result.Outcome.Should().Be(InstallOutcome.DownloadFailed);
+        TempShouldBeEmpty();
+    }
+
+    private sealed class SilentHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("unreachable");
+        }
+    }
+
+    [Fact]
+    public async Task Slow_but_steady_body_is_not_cut_off()
+    {
+        // Every read waits a little, but less than the idle timeout: the whole download takes longer than the timeout.
+        var handler = new FakeHandler(_ => FakeHandler.Response(new SlowStream(Payload, delay: TimeSpan.FromMilliseconds(60)), Payload.Length));
+
+        var result = await Make(handler, new FakeVerifier(new SignatureCheck(true, Wch, null)), new FakeLauncher(),
+                idleTimeout: TimeSpan.FromMilliseconds(400))
+            .InstallAsync(null, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(20));
+
+        result.Outcome.Should().Be(InstallOutcome.Installed);
+        TempShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Cancel_while_body_stalled_is_cancelled_promptly()
+    {
+        using var cts = new CancellationTokenSource();
+        var stream = new StalledStream(Payload, stallAfter: 20_000) { OnStall = () => cts.CancelAfter(50) };
+        var handler = new FakeHandler(_ => FakeHandler.Response(stream, Payload.Length));
+        var launcher = new FakeLauncher();
+
+        var result = await Make(handler, new FakeVerifier(new SignatureCheck(true, Wch, null)), launcher)
+            .InstallAsync(null, cts.Token)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        result.Outcome.Should().Be(InstallOutcome.Cancelled);
         launcher.LaunchedPath.Should().BeNull();
         TempShouldBeEmpty();
     }
@@ -344,7 +425,7 @@ public sealed class WchDriverInstallerTests : IDisposable
     // ---------- real Authenticode (runs on Windows CI only) ----------
 
     [Fact]
-    public void Authenticode_unsigned_file_invalid_and_system_file_valid()
+    public void Authenticode_unsigned_file_invalid_and_embedded_signed_file_valid()
     {
         if (!OperatingSystem.IsWindows()) return;
 
@@ -354,13 +435,13 @@ public sealed class WchDriverInstallerTests : IDisposable
 
         verifier.Verify(unsigned).Valid.Should().BeFalse();
 
-        // notepad.exe is catalogue-signed on some Windows builds; fall back to files that carry an embedded signature.
-        var candidates = new[] { "notepad.exe", "WindowsPowerShell\\v1.0\\powershell.exe", "cmd.exe" }
-            .Select(f => Path.Combine(Environment.SystemDirectory, f))
-            .Where(File.Exists)
-            .Select(f => verifier.Verify(f))
-            .ToList();
-        candidates.Should().Contain(c => c.Valid && c.SignerSubject != null && c.SignerSubject.Contains("Microsoft"));
+        // Windows system files are often catalogue-signed (no embedded signature), so use a file that always carries
+        // one: the .NET runtime's System.Private.CoreLib.dll, Authenticode-signed by Microsoft.
+        var coreLib = typeof(object).Assembly.Location;
+        File.Exists(coreLib).Should().BeTrue();
+        var check = verifier.Verify(coreLib);
+        check.Valid.Should().BeTrue(check.Error);
+        check.SignerSubject.Should().Contain("Microsoft");
     }
 
     [Fact]
@@ -494,6 +575,68 @@ public sealed class WchDriverInstallerTests : IDisposable
             _pos += n;
             return n;
         }
+    }
+
+    /// <summary>Serves bytes up to stallAfter, then every read waits until its token is cancelled (an open but silent connection).</summary>
+    private sealed class StalledStream(byte[] data, int stallAfter) : Stream
+    {
+        private int _pos;
+        public Action? OnStall { get; init; }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _pos; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long o, SeekOrigin s) => throw new NotSupportedException();
+        public override void SetLength(long v) => throw new NotSupportedException();
+        public override void Write(byte[] b, int o, int c) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (_pos >= stallAfter)
+            {
+                OnStall?.Invoke();
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            var n = Math.Min(Math.Min(buffer.Length, 8192), stallAfter - _pos);
+            data.AsMemory(_pos, n).CopyTo(buffer);
+            _pos += n;
+            return n;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+            ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
+    }
+
+    /// <summary>Serves all bytes, small chunks, waiting <paramref name="delay"/> before each one.</summary>
+    private sealed class SlowStream(byte[] data, TimeSpan delay) : Stream
+    {
+        private int _pos;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _pos; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long o, SeekOrigin s) => throw new NotSupportedException();
+        public override void SetLength(long v) => throw new NotSupportedException();
+        public override void Write(byte[] b, int o, int c) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (_pos >= data.Length) return 0;
+            await Task.Delay(delay, ct);
+            var n = Math.Min(Math.Min(buffer.Length, 10_000), data.Length - _pos);
+            data.AsMemory(_pos, n).CopyTo(buffer);
+            _pos += n;
+            return n;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+            ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
     }
 
     private sealed class EndlessStream : Stream
