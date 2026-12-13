@@ -7,7 +7,8 @@ namespace PsaScan.Core.Tests.Adapters.UsbSerial;
 
 public sealed class WchDriverInstallerTests : IDisposable
 {
-    private const string Wch = "CN=Nanjing Qinheng Microelectronics Co., Ltd., O=Nanjing Qinheng Microelectronics Co., Ltd., C=CN";
+    // Format as X509Certificate.Subject gives it: values with commas are quoted.
+    private const string Wch = "CN=\"Nanjing Qinheng Microelectronics Co., Ltd.\", O=\"Nanjing Qinheng Microelectronics Co., Ltd.\", L=Nanjing, S=Jiangsu, C=CN";
     private static readonly byte[] Payload = Enumerable.Range(0, 100_000).Select(i => (byte)i).ToArray();
 
     private readonly string _temp = Path.Combine(Path.GetTempPath(), "psa-wch-tests-" + Guid.NewGuid().ToString("N"));
@@ -22,7 +23,7 @@ public sealed class WchDriverInstallerTests : IDisposable
     private WchDriverInstaller Make(FakeHandler handler, FakeVerifier verifier, FakeLauncher launcher, bool isWindows = true) =>
         new(new HttpClient(handler), verifier, launcher, () => _temp, isWindows);
 
-    private void TempShouldBeEmpty() => Directory.GetFiles(_temp).Should().BeEmpty();
+    private void TempShouldBeEmpty() => Directory.GetFileSystemEntries(_temp).Should().BeEmpty();
 
     [Fact]
     public async Task Good_signature_runs_installer_and_deletes_file()
@@ -37,8 +38,11 @@ public sealed class WchDriverInstallerTests : IDisposable
         result.Message.Should().Be("Driver installed. Unplug the adapter and plug it back in.");
         handler.RequestedUri.Should().Be(new Uri(WchDriverInstaller.DownloadUrl));
         verifier.CheckedPath.Should().Be(launcher.LaunchedPath);
-        Path.GetFileName(launcher.LaunchedPath).Should().MatchRegex(@"^PsaScan-CH341SER-[0-9a-fA-F-]{32,36}\.exe$");
-        Path.GetDirectoryName(launcher.LaunchedPath).Should().Be(_temp);
+        Path.GetFileName(launcher.LaunchedPath).Should().Be("CH341SER.exe");
+        var dir = Path.GetDirectoryName(launcher.LaunchedPath)!;
+        Path.GetFileName(dir).Should().MatchRegex("^PsaScan-[0-9a-f]{32}$");
+        Path.GetDirectoryName(dir).Should().Be(_temp);
+        launcher.FilesInFolderAtLaunch.Should().Equal("CH341SER.exe"); // nothing else beside the installer
         launcher.ContentAtLaunch.Should().Equal(Payload);
         TempShouldBeEmpty();
     }
@@ -262,6 +266,81 @@ public sealed class WchDriverInstallerTests : IDisposable
         WchDriverInstaller.PageUrl.Should().Be("https://www.wch-ic.com/downloads/CH341SER_EXE.html");
     }
 
+    [Fact]
+    public async Task File_cannot_be_rewritten_during_verify_and_launch()
+    {
+        var verifier = new FakeVerifier(new SignatureCheck(true, Wch, null));
+        var launcher = new FakeLauncher();
+
+        var result = await Make(FakeHandler.Ok(Payload), verifier, launcher).InstallAsync(null, CancellationToken.None);
+
+        result.Outcome.Should().Be(InstallOutcome.Installed);
+        verifier.WriteBlocked.Should().BeTrue();
+        launcher.WriteBlocked.Should().BeTrue();
+        TempShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Cancel_while_installer_running_waits_for_it_and_reports_installed()
+    {
+        using var cts = new CancellationTokenSource();
+        var launcher = new FakeLauncher { OnRun = cts.Cancel };
+
+        var result = await Make(FakeHandler.Ok(Payload), new FakeVerifier(new SignatureCheck(true, Wch, null)), launcher)
+            .InstallAsync(null, cts.Token);
+
+        result.Outcome.Should().Be(InstallOutcome.Installed);
+        launcher.TokenCouldCancel.Should().BeFalse();
+        launcher.FileExistedAtEnd.Should().BeTrue();
+        TempShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Cancel_during_verify_is_cancelled_and_installer_not_run()
+    {
+        using var cts = new CancellationTokenSource();
+        var verifier = new FakeVerifier(new SignatureCheck(true, Wch, null)) { OnVerify = cts.Cancel };
+        var launcher = new FakeLauncher();
+
+        var result = await Make(FakeHandler.Ok(Payload), verifier, launcher).InstallAsync(null, cts.Token);
+
+        result.Outcome.Should().Be(InstallOutcome.Cancelled);
+        result.Message.Should().Be("Install cancelled.");
+        launcher.LaunchedPath.Should().BeNull();
+        TempShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("CN=\"Nanjing Qinheng Microelectronics Co., Ltd.\", O=\"Nanjing Qinheng Microelectronics Co., Ltd.\", C=CN")]
+    [InlineData("CN=WCH, O=\"NANJING QINHENG MICROELECTRONICS CO., LTD.\", C=CN")]
+    [InlineData("O=Nanjing Qinheng Microelectronics")]
+    public async Task Signer_organisation_match_passes(string subject)
+    {
+        WchDriverInstaller.IsWchOrganisation(subject).Should().BeTrue();
+        var result = await Make(FakeHandler.Ok(Payload), new FakeVerifier(new SignatureCheck(true, subject, null)), new FakeLauncher())
+            .InstallAsync(null, CancellationToken.None);
+        result.Outcome.Should().Be(InstallOutcome.Installed);
+    }
+
+    [Theory]
+    [InlineData("CN=\"Nanjing Qinheng Microelectronics Co., Ltd.\", O=Evil Corp, C=CN")]         // CN-only spoof
+    [InlineData("CN=\"Nanjing Qinheng Microelectronics Co., Ltd.\", C=CN")]                       // no O at all
+    [InlineData("CN=Evil, OU=Nanjing Qinheng Microelectronics, O=Evil Corp, C=CN")]                // OU spoof
+    [InlineData("CN=Evil, O=Not Nanjing Qinheng Microelectronics Ltd, C=CN")]                      // O contains, doesn't start
+    [InlineData("CN=Evil, O=Evil Corp, O=Nanjing Qinheng Microelectronics, C=CN")]                 // two O values
+    [InlineData("not a distinguished name")]
+    [InlineData("")]
+    public async Task Signer_organisation_mismatch_refused(string subject)
+    {
+        WchDriverInstaller.IsWchOrganisation(subject).Should().BeFalse();
+        var launcher = new FakeLauncher();
+        var result = await Make(FakeHandler.Ok(Payload), new FakeVerifier(new SignatureCheck(true, subject, null)), launcher)
+            .InstallAsync(null, CancellationToken.None);
+        result.Outcome.Should().Be(InstallOutcome.BadSignature);
+        launcher.LaunchedPath.Should().BeNull();
+        TempShouldBeEmpty();
+    }
+
     // ---------- real Authenticode (runs on Windows CI only) ----------
 
     [Fact]
@@ -328,10 +407,15 @@ public sealed class WchDriverInstallerTests : IDisposable
         public FakeVerifier(SignatureCheck answer) => _answer = answer;
         public FakeVerifier(Exception toThrow) => _throw = toThrow;
         public string? CheckedPath { get; private set; }
+        public Action? OnVerify { get; init; }
+        public bool WriteBlocked { get; private set; }
 
         public SignatureCheck Verify(string filePath)
         {
             CheckedPath = filePath;
+            File.ReadAllBytes(filePath); // a real verifier reads the file; must work while PSA Scan holds it
+            WriteBlocked = IsWriteBlocked(filePath);
+            OnVerify?.Invoke();
             if (_throw != null) throw _throw;
             return _answer!;
         }
@@ -340,15 +424,41 @@ public sealed class WchDriverInstallerTests : IDisposable
     private sealed class FakeLauncher : IElevatedLauncher
     {
         public Exception? Throw { get; init; }
+        public Action? OnRun { get; init; }
         public string? LaunchedPath { get; private set; }
         public byte[]? ContentAtLaunch { get; private set; }
+        public string[]? FilesInFolderAtLaunch { get; private set; }
+        public bool WriteBlocked { get; private set; }
+        public bool TokenCouldCancel { get; private set; }
+        public bool FileExistedAtEnd { get; private set; }
 
         public Task<int> RunElevatedAndWaitAsync(string exePath, CancellationToken ct)
         {
             LaunchedPath = exePath;
+            TokenCouldCancel = ct.CanBeCanceled;
             ContentAtLaunch = File.ReadAllBytes(exePath);
+            FilesInFolderAtLaunch = Directory.GetFileSystemEntries(Path.GetDirectoryName(exePath)!)
+                .Select(Path.GetFileName).ToArray()!;
+            WriteBlocked = IsWriteBlocked(exePath);
             if (Throw != null) throw Throw;
+            OnRun?.Invoke(); // e.g. the user cancels while WCH's window is open
+            ct.ThrowIfCancellationRequested();
+            FileExistedAtEnd = File.Exists(exePath);
             return Task.FromResult(0);
+        }
+    }
+
+    /// <summary>True if another writer is refused (PSA Scan's held handle denies write sharing).</summary>
+    private static bool IsWriteBlocked(string path)
+    {
+        try
+        {
+            using var w = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
         }
     }
 

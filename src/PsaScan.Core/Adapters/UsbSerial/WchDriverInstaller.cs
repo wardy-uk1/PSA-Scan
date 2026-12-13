@@ -1,3 +1,5 @@
+using System.Security.Cryptography.X509Certificates;
+
 namespace PsaScan.Core.Adapters.UsbSerial;
 
 public enum InstallOutcome { Installed, Cancelled, DownloadFailed, BadSignature, LaunchFailed, NotWindows }
@@ -5,22 +7,31 @@ public enum InstallOutcome { Installed, Cancelled, DownloadFailed, BadSignature,
 public sealed record InstallResult(InstallOutcome Outcome, string Message);
 
 /// <summary>
-/// Installs WCH's official CH340/CH341 driver on Windows: download from WCH over HTTPS to the temp folder,
-/// check the Authenticode signature is valid and from Nanjing Qinheng Microelectronics (WCH), then run it
-/// with the OS admin prompt and wait. The downloaded file is always deleted afterwards; nothing from WCH is
-/// kept or shipped. Never throws: every failure becomes an <see cref="InstallResult"/>.
+/// Installs WCH's official CH340/CH341 driver on Windows: download from WCH over HTTPS into a new private
+/// subfolder of the temp folder, check the Authenticode signature is valid and that the signer's
+/// organisation (O=) is Nanjing Qinheng Microelectronics (WCH), then run it with the OS admin prompt and wait.
+/// The subfolder is always deleted afterwards; nothing from WCH is kept or shipped. Never throws: every
+/// failure becomes an <see cref="InstallResult"/>.
 /// <para>
-/// Known gap (accepted): between the signature check and the launch, another process running as the same
-/// user could swap the file in the user's temp folder. Such a process already has the user's rights; the
-/// window is kept short (verify, then launch straight away).
+/// Tamper protection: after the download the file is reopened read-only with <see cref="FileShare.Read"/>
+/// and that handle is held through the signature check and until the installer exits, so nothing can
+/// rewrite or replace it in between. The installer runs from its own fresh subfolder so no other files
+/// in the temp folder (e.g. planted DLLs) sit next to it.
+/// </para>
+/// <para>
+/// Cancellation applies to the download and signature check only. Once the installer has started, PSA Scan
+/// waits for it to exit (the user closes WCH's window); it can't be cancelled from PSA Scan.
 /// </para>
 /// </summary>
 public sealed class WchDriverInstaller
 {
     public const string DownloadUrl = "https://www.wch-ic.com/download/file?id=65";
     public const string PageUrl = "https://www.wch-ic.com/downloads/CH341SER_EXE.html";
-    public const string RequiredSigner = "Nanjing Qinheng Microelectronics";
+    public const string RequiredSignerOrganisation = "Nanjing Qinheng Microelectronics";
     public const long MaxDownloadBytes = 50L * 1024 * 1024;
+    public const string InstallerFileName = "CH341SER.exe";
+
+    private const string OrganisationOid = "2.5.4.10";
 
     private readonly HttpClient _http;
     private readonly ISignatureVerifier _verifier;
@@ -43,13 +54,20 @@ public sealed class WchDriverInstaller
         if (!_isWindows)
             return new InstallResult(InstallOutcome.NotWindows, "Driver install is only needed on Windows.");
 
-        string? path = null;
+        string? dir = null;
+        FileStream? hold = null;
         try
         {
+            string path;
             try
             {
-                path = Path.Combine(_tempFolder(), $"PsaScan-CH341SER-{Guid.NewGuid():N}.exe");
+                dir = Path.Combine(_tempFolder(), "PsaScan-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                path = Path.Combine(dir, InstallerFileName);
                 await DownloadAsync(path, progress, ct).ConfigureAwait(false);
+
+                // Keep a read-only handle that refuses writers/deleters until the installer has exited.
+                hold = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             }
             catch (Exception)
             {
@@ -63,13 +81,19 @@ public sealed class WchDriverInstaller
                     "The downloaded file wasn't signed by WCH, so PSA Scan didn't run it. "
                     + $"Get the driver yourself from {PageUrl}.");
 
+            // Last point where cancelling counts.
+            if (ct.IsCancellationRequested)
+                return new InstallResult(InstallOutcome.Cancelled, "Install cancelled.");
+
             try
             {
+                // Not cancellable once started: wait until the user closes WCH's installer.
                 // The exit code isn't documented by WCH; the caller re-checks the adapter afterwards.
-                await _launcher.RunElevatedAndWaitAsync(path, ct).ConfigureAwait(false);
+                await _launcher.RunElevatedAndWaitAsync(path, CancellationToken.None).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
+                // The user said No at the admin prompt.
                 return new InstallResult(InstallOutcome.Cancelled, "Install cancelled.");
             }
             catch (Exception e)
@@ -83,7 +107,8 @@ public sealed class WchDriverInstaller
         }
         finally
         {
-            if (path != null) TryDelete(path);
+            hold?.Dispose();
+            if (dir != null) TryDeleteFolder(dir);
         }
     }
 
@@ -92,9 +117,34 @@ public sealed class WchDriverInstaller
         try
         {
             var check = _verifier.Verify(path);
-            return check.Valid
-                   && check.SignerSubject != null
-                   && check.SignerSubject.Contains(RequiredSigner, StringComparison.Ordinal);
+            return check.Valid && IsWchOrganisation(check.SignerSubject);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// True when the subject has exactly one O= attribute and it equals or starts with
+    /// "Nanjing Qinheng Microelectronics" (case-insensitive). CN/OU text is ignored.
+    /// </summary>
+    internal static bool IsWchOrganisation(string? subject)
+    {
+        if (string.IsNullOrWhiteSpace(subject)) return false;
+        try
+        {
+            var dn = new X500DistinguishedName(subject);
+            var orgs = new List<string>();
+            foreach (var rdn in dn.EnumerateRelativeDistinguishedNames())
+            {
+                if (rdn.HasMultipleElements) return false; // unusual; refuse rather than guess
+                if (rdn.GetSingleElementType().Value == OrganisationOid)
+                    orgs.Add(rdn.GetSingleElementValue() ?? "");
+            }
+
+            return orgs.Count == 1
+                   && orgs[0].Trim().StartsWith(RequiredSignerOrganisation, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception)
         {
@@ -141,8 +191,8 @@ public sealed class WchDriverInstaller
         progress?.Report(1.0);
     }
 
-    private static void TryDelete(string path)
+    private static void TryDeleteFolder(string dir)
     {
-        try { File.Delete(path); } catch { /* still in use or already gone; it's in the temp folder */ }
+        try { Directory.Delete(dir, recursive: true); } catch { /* best effort; it's in the temp folder */ }
     }
 }
