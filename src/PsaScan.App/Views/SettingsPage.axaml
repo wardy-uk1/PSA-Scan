@@ -1,7 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="PsaScan.App.Views.SettingsPage">
-    <!-- No view-model: the theme choice is view-only and handled in SettingsPage.axaml.cs. -->
+             xmlns:vm="using:PsaScan.Presentation"
+             xmlns:views="using:PsaScan.App.Views"
+             xmlns:ad="using:PsaScan.Presentation.Adapters"
+             x:Class="PsaScan.App.Views.SettingsPage"
+             x:DataType="vm:ShellViewModel">
+    <!-- DataContext: ShellViewModel (inherited from MainWindow); only "Adapter help" uses it. The theme choice is view-only
+         and handled in SettingsPage.axaml.cs. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel MaxWidth="720" HorizontalAlignment="Left">
             <TextBlock Text="Settings" Classes="pageTitle" />
@@ -11,6 +16,23 @@
             <RadioButton x:Name="ThemeSystem" GroupName="Theme" Content="Follow system" Margin="0,2" />
             <RadioButton x:Name="ThemeLight" GroupName="Theme" Content="Light" Margin="0,2" />
             <RadioButton x:Name="ThemeDark" GroupName="Theme" Content="Dark" Margin="0,2" />
+
+            <Separator Margin="0,20,0,12" />
+            <TextBlock Text="Adapter help" Classes="sectionTitle" />
+            <TextBlock Classes="statusLine"
+                       Text="Checks whether a USB adapter is plugged in but not working (no driver, or not allowed to use it) and shows how to fix it." />
+            <Button x:Name="CheckAdapterButton" Content="Check my adapter" MinWidth="160" Margin="0,10,0,0"
+                    HorizontalAlignment="Left" Command="{Binding AdapterHelp.CheckCommand}" />
+            <TextBlock x:Name="AdapterCheckStatus" Classes="statusLine"
+                       Text="{Binding AdapterHelp.CheckStatus}"
+                       IsVisible="{Binding AdapterHelp.CheckStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <ItemsControl x:Name="AdapterIssues" Margin="0,8,0,0" ItemsSource="{Binding AdapterHelp.Issues}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="ad:AdapterIssueViewModel">
+                        <views:AdapterIssueCard />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <Separator Margin="0,20,0,12" />
             <TextBlock Text="About" Classes="sectionTitle" />

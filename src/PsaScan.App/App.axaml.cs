@@ -44,7 +44,30 @@ public partial class App : Application
                 action => Dispatcher.UIThread.Invoke(action),
                 () => SerialPort.GetPortNames(),
                 pickRecording: () => dialogs.PickRecordingAsync(CompositionRoot.RecordingsFolder(CompositionRoot.DefaultUserFolder)),
-                askRecordingName: dialogs.AskRecordingNameAsync);
+                askRecordingName: dialogs.AskRecordingNameAsync,
+                copyToClipboard: async text =>
+                {
+                    try
+                    {
+                        if (window?.Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
+                    }
+                    catch (Exception)
+                    {
+                        // No clipboard available: the command is still shown in the box to select and copy by hand.
+                    }
+                },
+                openUrl: async url =>
+                {
+                    try
+                    {
+                        if (window is not null && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+                            await window.Launcher.LaunchUriAsync(uri);
+                    }
+                    catch (Exception)
+                    {
+                        // The browser didn't open: nothing useful to tell the user.
+                    }
+                });
         }
         catch (Exception ex)
         {
@@ -62,6 +85,9 @@ public partial class App : Application
         _docs = new DocsSession(() => CreateDocsServer(docsHost), docsHost, NativeDocsWebView.TryCreate);
         window = new MainWindow(_shell, _docs);
         desktop.MainWindow = window;
+        // Look for a plugged-in adapter that has no port once the window is up. Posted, so startup doesn't wait for it.
+        var shell = _shell;
+        Dispatcher.UIThread.Post(shell.Connection.RefreshPorts, DispatcherPriority.Background);
         desktop.Exit += (_, _) =>
         {
             TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
