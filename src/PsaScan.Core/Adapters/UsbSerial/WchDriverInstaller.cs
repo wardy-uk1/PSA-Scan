@@ -6,6 +6,12 @@ public enum InstallOutcome { Installed, Cancelled, DownloadFailed, BadSignature,
 
 public sealed record InstallResult(InstallOutcome Outcome, string Message);
 
+/// <summary>Installs the WCH driver; an interface so view-models can be tested with a fake.</summary>
+public interface IDriverInstaller
+{
+    Task<InstallResult> InstallAsync(IProgress<double>? progress, CancellationToken ct);
+}
+
 /// <summary>
 /// Installs WCH's official CH340/CH341 driver on Windows: download from WCH over HTTPS into a new private
 /// subfolder of the temp folder, check the Authenticode signature is valid and that the signer's
@@ -23,7 +29,7 @@ public sealed record InstallResult(InstallOutcome Outcome, string Message);
 /// waits for it to exit (the user closes WCH's window); it can't be cancelled from PSA Scan.
 /// </para>
 /// </summary>
-public sealed class WchDriverInstaller
+public sealed class WchDriverInstaller : IDriverInstaller
 {
     public const string DownloadUrl = "https://www.wch-ic.com/download/file?id=65";
     public const string PageUrl = "https://www.wch-ic.com/downloads/CH341SER_EXE.html";
