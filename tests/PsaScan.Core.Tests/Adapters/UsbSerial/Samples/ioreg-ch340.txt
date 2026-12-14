@@ -1,0 +1,17 @@
++-o Root  <class IORegistryEntry, id 0x100000100, retain 26>
+  +-o AppleT8103USBXHCI@01000000  <class AppleT8103USBXHCI, id 0x100000312, registered, matched, active, busy 0 (2 ms), retain 50>
+    +-o USB Serial@01100000  <class IOUSBHostDevice, id 0x100001a3c, registered, matched, active, busy 0 (14 ms), retain 26>
+        {
+          "sessionID" = 2304756128459
+          "USBSpeed" = 1
+          "idProduct" = 29987
+          "iManufacturer" = 0
+          "bDeviceClass" = 255
+          "USB Product Name" = "USB Serial"
+          "locationID" = 17825792
+          "bcdDevice" = 612
+          "idVendor" = 6790
+          "kUSBCurrentConfiguration" = 1
+          "USB Address" = 1
+        }
+        

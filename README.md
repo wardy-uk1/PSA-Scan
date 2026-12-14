@@ -29,6 +29,16 @@ Many cheap ELM327 clones are unreliable. Reading faults and the VIN works even o
 
 USB and Bluetooth adapters connect at 38400 baud by default; pick 115200 under **Speed (baud)** on the Vehicle page if yours does not answer.
 
+## Adapter driver help
+
+If a USB adapter is plugged in but no port shows up, PSA Scan says so with a yellow note under the port list on the **Vehicle** page. You can also press **Check my adapter** under **Settings**. It knows the common USB-serial chips: CH340/CH341 (WCH), FTDI, Prolific PL2303 and Silicon Labs CP210x.
+
+- **Windows:** if a CH340/CH341 adapter has no driver, press **Install driver**. PSA Scan downloads the official driver from WCH's website, and only runs it if it is signed by WCH. Windows asks for your permission first. For FTDI, Prolific and Silicon Labs adapters, PSA Scan links to the maker's driver page.
+- **Linux:** if you aren't allowed to use the adapter, the note shows the `sudo usermod -aG ...` command to copy (log out and back in afterwards). If the Braille display service (brltty) has taken the adapter, it shows the command to stop it. PSA Scan never runs `sudo` itself.
+- **macOS:** macOS already includes drivers for these adapters. If an old WCH driver is in the way, the note says how to remove it.
+
+Nothing from WCH is bundled with PSA Scan.
+
 ## Platforms
 
 PSA Scan runs on Windows, Linux and macOS. Download the build for your system from the latest CI run on GitHub and unzip it. Keep the `data` and `servicebook` folders next to the program, because it reads its vehicle information from there.

@@ -15,11 +15,18 @@ internal static class TestShell
     public static string UserFolder { get; } =
         Path.Combine(Path.GetTempPath(), "psascan-apptests-" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-    public static ShellViewModel Build() => CompositionRoot.Build(
+    public static ShellViewModel Build(
+        PsaScan.Core.Adapters.UsbSerial.IUsbProbe? usbProbe = null,
+        PsaScan.Core.Adapters.UsbSerial.IDriverInstaller? installer = null,
+        Func<string, Task>? copy = null,
+        Action<Action>? dispatch = null) => CompositionRoot.Build(
         DataRoot,
         new NullFileSaver(),
         _ => Task.FromResult(false),
-        action => action(),
+        dispatch ?? (action => action()),
         () => Array.Empty<string>(),
-        userFolder: UserFolder);
+        userFolder: UserFolder,
+        copyToClipboard: copy,
+        usbProbe: usbProbe,
+        driverInstaller: installer);
 }

@@ -1,0 +1,7 @@
+Microsoft PnP-Hilfsprogramm
+
+Instance ID:      USB\VID_2341&PID_0043\85736323838351F0E1A1
+Gerätebeschreibung:         Arduino Uno (COM3)
+Class Name:                 Ports
+Status:                     Started
+

@@ -4,6 +4,8 @@
              xmlns:core="using:PsaScan.Core.Database"
              xmlns:adapters="using:PsaScan.Core.Adapters"
              xmlns:conv="using:PsaScan.App.Converters"
+             xmlns:views="using:PsaScan.App.Views"
+             xmlns:ad="using:PsaScan.Presentation.Adapters"
              x:Class="PsaScan.App.Views.VehiclePage"
              x:DataType="vm:ConnectionViewModel">
     <!-- DataContext: ConnectionViewModel (set by MainWindow). -->
@@ -50,6 +52,18 @@
                     <TextBlock x:Name="NoPortsHelp" Classes="statusLine"
                                Text="No serial ports found – plug in the adapter (Linux: add yourself to the dialout group)"
                                IsVisible="{Binding AvailablePorts.Count, Converter={x:Static conv:DisplayConverters.IsZero}}" />
+                    <!-- Yellow notes: a plugged-in adapter that has no port, and what to do. Nothing shows when there are none. -->
+                    <ItemsControl x:Name="AdapterNotes" Margin="0,12,0,0" ItemsSource="{Binding AdapterHelp.Issues}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="ad:AdapterIssueViewModel">
+                                <views:AdapterIssueCard />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- The last driver install's outcome; stays after the note has gone. -->
+                    <TextBlock x:Name="InstallNoticeText" Classes="statusLine" TextWrapping="Wrap"
+                               Text="{Binding AdapterHelp.InstallNotice}"
+                               IsVisible="{Binding AdapterHelp.InstallNotice, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </StackPanel>
 
                 <!-- Host and port: only for Wi-Fi -->

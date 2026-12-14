@@ -1,0 +1,7 @@
+Microsoft PnP Utility
+
+Instance ID:                USB\VID_1A86&PID_7523\5&2b5c1f3&0&2
+Device Description:         USB-SERIAL CH340 (COM5)
+Class Name:                 Ports
+Status:                     Started
+

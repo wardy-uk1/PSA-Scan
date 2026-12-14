@@ -1,0 +1,18 @@
+Microsoft-PnP-Dienstprogramm
+
+Instanz-ID:                 ACPI\PNP0501\0
+Gerätebeschreibung:         Kommunikationsanschluss (COM1)
+Klassenname:                Anschlüsse (COM & LPT)
+Klassen-GUID:               {4d36e978-e325-11ce-bfc1-08002be10318}
+Herstellername:             (Standardanschlusstypen)
+Status:                     Gestartet
+Treibername:                msports.inf
+
+Instanz-ID:                 USB\VID_1A86&PID_7523\5&2b5c1f3&0&2
+Gerätebeschreibung:         USB-SERIAL CH340 (COM5)
+Klassenname:                Anschlüsse (COM & LPT)
+Klassen-GUID:               {4d36e978-e325-11ce-bfc1-08002be10318}
+Herstellername:             wch.cn
+Status:                     Gestartet
+Treibername:                oem42.inf
+

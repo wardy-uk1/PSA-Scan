@@ -15,6 +15,7 @@ public partial class ShellViewModel : ObservableObject
         LiveDataViewModel liveData)
     {
         Connection = connection;
+        AdapterHelp = connection.AdapterHelp;
         LiveData = liveData;
         Faults = faults;
         Log = log;
@@ -41,6 +42,9 @@ public partial class ShellViewModel : ObservableObject
     }
 
     public ConnectionViewModel Connection { get; }
+
+    /// <summary>The same instance the Vehicle page uses; Settings shows it as "Adapter help". Null if built without one.</summary>
+    public Adapters.AdapterHelpViewModel? AdapterHelp { get; }
     public FaultsViewModel Faults { get; }
     public LogViewModel Log { get; }
     public DocsViewModel Docs { get; }

@@ -1,0 +1,16 @@
++-o Root  <class IORegistryEntry, id 0x100000100, retain 26>
+  +-o AppleT8103USBXHCI@00000000  <class AppleT8103USBXHCI, id 0x100000311, registered, matched, active, busy 0 (2 ms), retain 50>
+    +-o Magic Keyboard@00100000  <class IOUSBHostDevice, id 0x100001b2c, registered, matched, active, busy 0 (9 ms), retain 30>
+    |   {
+    |     "idProduct" = 667
+    |     "USB Product Name" = "Magic Keyboard"
+    |     "idVendor" = 1452
+    |   }
+    |   
+    +-o FT232R USB UART@00200000  <class IOUSBHostDevice, id 0x100001b40, registered, matched, active, busy 0 (9 ms), retain 30>
+        {
+          "idProduct" = 24577
+          "USB Product Name" = "FT232R USB UART"
+          "idVendor" = 1027
+        }
+        

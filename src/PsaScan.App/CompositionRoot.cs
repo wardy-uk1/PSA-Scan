@@ -1,3 +1,6 @@
+using System.Net.Http.Headers;
+using System.Reflection;
+using PsaScan.Core.Adapters.UsbSerial;
 using PsaScan.Core.Database;
 using PsaScan.Core.LiveData;
 using PsaScan.Core.Logging;
@@ -5,6 +8,7 @@ using PsaScan.Core.Transport;
 using PsaScan.Core.Transport.Elm327;
 using PsaScan.Core.Transport.Simulator;
 using PsaScan.Presentation;
+using PsaScan.Presentation.Adapters;
 using PsaScan.Presentation.LiveData;
 using PsaScan.Presentation.Settings;
 
@@ -28,9 +32,24 @@ public static class CompositionRoot
     /// <summary>Where recordings go inside a user folder.</summary>
     public static string RecordingsFolder(string userFolder) => Path.Combine(userFolder, "recordings");
 
+    /// <summary>One HttpClient for the app's lifetime (the driver download); User-Agent "PSA-Scan/&lt;version&gt;".</summary>
+    private static readonly Lazy<HttpClient> SharedHttp = new(() =>
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        var version = typeof(CompositionRoot).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                      ?? "0";
+        var plus = version.IndexOf('+');
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PSA-Scan", plus >= 0 ? version[..plus] : version));
+        return client;
+    });
+
     /// <summary>Builds the shell view-model. Throws if the data files cannot be loaded.</summary>
     /// <param name="userFolder">Settings (settings.json) and recordings/ go here; default <see cref="DefaultUserFolder"/>. Tests pass a temp folder.</param>
     /// <param name="pickRecording">Asks for a .psalive file to replay; default: none (returns null).</param>
+    /// <param name="copyToClipboard">Puts text on the clipboard (adapter help "Copy"); default: does nothing. App wires the real one.</param>
+    /// <param name="openUrl">Opens a link in the browser (adapter help); default: does nothing.</param>
+    /// <param name="usbProbe">Finds unusable USB adapters; default: the real probe for this OS. Tests pass a fake.</param>
+    /// <param name="driverInstaller">Installs the WCH driver; default: the real one. Tests pass a fake.</param>
     /// <param name="askRecordingName">The name box shown when a recording stops (gets the suggestion; null = Cancel,
     /// which keeps the suggestion); default: the suggestion, without asking.</param>
     public static ShellViewModel Build(
@@ -42,7 +61,11 @@ public static class CompositionRoot
         Func<ConnectionSettings, IDiagnosticChannel>? channelFactory = null,
         string? userFolder = null,
         Func<Task<string?>>? pickRecording = null,
-        Func<string, Task<string?>>? askRecordingName = null)
+        Func<string, Task<string?>>? askRecordingName = null,
+        Func<string, Task>? copyToClipboard = null,
+        Func<string, Task>? openUrl = null,
+        IUsbProbe? usbProbe = null,
+        IDriverInstaller? driverInstaller = null)
     {
         var database = VehicleDatabase.LoadFrom(dataRoot);
         var catalog = DtcCatalog.LoadFolder(Path.Combine(dataRoot, "dtc"));
@@ -51,7 +74,13 @@ public static class CompositionRoot
         var readings = ReadingCatalog.Load(dataRoot, liveVehicle);
 
         var log = new TrafficLog();
-        var connection = new ConnectionViewModel(database, log, channelFactory ?? DefaultChannelFactory(dataRoot, readings), listPorts)
+        var adapterHelp = new AdapterHelpViewModel(
+            usbProbe ?? UsbSerialProbe.ForCurrentOs(new ProcessCommandRunner(), new RealFileSystemView()),
+            driverInstaller ?? new WchDriverInstaller(SharedHttp.Value, new AuthenticodeVerifier(), new ShellRunasLauncher(),
+                Path.GetTempPath, OperatingSystem.IsWindows()),
+            copyToClipboard ?? (_ => Task.CompletedTask), openUrl ?? (_ => Task.CompletedTask), dispatch, TimeProvider.System);
+        var connection = new ConnectionViewModel(database, log, channelFactory ?? DefaultChannelFactory(dataRoot, readings), listPorts,
+            adapterHelp)
         {
             Host = DefaultWiFiHost,
         };

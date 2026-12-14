@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ad="using:PsaScan.Presentation.Adapters"
+             x:Class="PsaScan.App.Views.AdapterIssueCard"
+             x:DataType="ad:AdapterIssueViewModel">
+    <Border Background="{DynamicResource WarningBackgroundBrush}" BorderBrush="{DynamicResource WarningBorderBrush}"
+            BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,8">
+        <StackPanel Spacing="8">
+            <TextBlock x:Name="IssueTitle" Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Command, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBox x:Name="IssueCommand" Grid.Column="0" Text="{Binding Command, Mode=OneWay}" IsReadOnly="True"
+                         TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" />
+                <Button x:Name="CopyButton" Grid.Column="1" Content="Copy" Margin="8,0,0,0" VerticalAlignment="Top"
+                        Command="{Binding CopyCommand}" />
+            </Grid>
+
+            <Button x:Name="LinkButton" Content="{Binding LinkText}" HorizontalAlignment="Left"
+                    Command="{Binding OpenLinkCommand}"
+                    IsVisible="{Binding LinkUrl, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+            <Button x:Name="InstallButton" Content="Install driver" Classes="accent" HorizontalAlignment="Left"
+                    Command="{Binding InstallDriverCommand}" IsVisible="{Binding CanInstallDriver}" />
+            <ProgressBar x:Name="InstallProgress" Minimum="0" Maximum="1" Value="{Binding InstallProgress}"
+                         IsVisible="{Binding IsInstalling}" />
+            <!-- Only while downloading: once WCH's installer runs, the user closes its window instead. -->
+            <Button x:Name="CancelInstallButton" Content="Cancel" HorizontalAlignment="Left"
+                    Command="{Binding CancelInstallCommand}" IsVisible="{Binding CanCancelInstall}" />
+            <TextBlock x:Name="InstallMessageText" Text="{Binding InstallMessage}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       IsVisible="{Binding InstallMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+    </Border>
+</UserControl>

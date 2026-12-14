@@ -33,7 +33,10 @@ public partial class MainWindow : Window
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ShellViewModel.SelectedNav)) ActivateDocsIfShown();
+        if (e.PropertyName != nameof(ShellViewModel.SelectedNav)) return;
+        ActivateDocsIfShown();
+        // Re-read the ports and re-check for a plugged-in adapter that has none (skipped if checked in the last 5 s).
+        if (_shell?.SelectedNav.Title == "Vehicle") _shell.Connection.RefreshPorts();
     }
 
     private void ActivateDocsIfShown()

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PsaScan.Core.Adapters;
+using PsaScan.Presentation.Adapters;
 using PsaScan.Core.Database;
 using PsaScan.Core.Logging;
 using PsaScan.Core.Transport;
@@ -19,13 +20,18 @@ public partial class ConnectionViewModel : ObservableObject
     private readonly VehicleDatabase _database;
     private readonly TrafficLog _log;
     private readonly Func<ConnectionSettings, IDiagnosticChannel> _factory;
+    private readonly Func<IEnumerable<string>> _listPorts;
 
     public ConnectionViewModel(
         VehicleDatabase database,
         TrafficLog log,
         Func<ConnectionSettings, IDiagnosticChannel> channelFactory,
-        Func<IEnumerable<string>> listPorts)
+        Func<IEnumerable<string>> listPorts,
+        AdapterHelpViewModel? adapterHelp = null)
     {
+        _listPorts = listPorts;
+        AdapterHelp = adapterHelp;
+        if (adapterHelp is not null) adapterHelp.RefreshPorts = UpdatePorts;
         _database = database;
         _log = log;
         _factory = channelFactory;
@@ -36,6 +42,29 @@ public partial class ConnectionViewModel : ObservableObject
 
     public IReadOnlyList<VehicleProfile> Vehicles { get; }
     public ObservableCollection<string> AvailablePorts { get; }
+
+    /// <summary>The adapter helper (shared with Settings); null when the app was built without one.</summary>
+    public AdapterHelpViewModel? AdapterHelp { get; }
+
+    /// <summary>
+    /// Re-reads the serial port list (keeping the chosen port if it is still there) and re-checks the USB adapters,
+    /// so the Vehicle page can say why a plugged-in adapter has no port. The check is skipped if a result under 5 s old exists.
+    /// </summary>
+    public void RefreshPorts()
+    {
+        UpdatePorts();
+        if (AdapterHelp is { } help) _ = help.CheckIfStaleAsync();
+    }
+
+    private void UpdatePorts()
+    {
+        var ports = _listPorts().ToList();
+        for (var i = AvailablePorts.Count - 1; i >= 0; i--)
+            if (!ports.Contains(AvailablePorts[i])) AvailablePorts.RemoveAt(i);
+        foreach (var p in ports)
+            if (!AvailablePorts.Contains(p)) AvailablePorts.Add(p);
+        if (PortName is null || !AvailablePorts.Contains(PortName)) PortName = AvailablePorts.FirstOrDefault();
+    }
 
     /// <summary>Serial speeds offered for USB/Bluetooth adapters: 38400 (most clones) or 115200.</summary>
     public IReadOnlyList<int> BaudRates { get; } = new[] { 38400, 115200 };

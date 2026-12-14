@@ -1,0 +1,18 @@
+Microsoft PnP Utility
+
+Instance ID:                ACPI\PNP0501\0
+Device Description:         Communications Port (COM1)
+Class Name:                 Ports
+Class GUID:                 {4d36e978-e325-11ce-bfc1-08002be10318}
+Manufacturer Name:          (Standard port types)
+Status:                     Started
+Driver Name:                msports.inf
+
+Instance ID:                USB\VID_1A86&PID_7523\5&2b5c1f3&0&2
+Device Description:         USB-SERIAL CH340 (COM5)
+Class Name:                 Ports
+Class GUID:                 {4d36e978-e325-11ce-bfc1-08002be10318}
+Manufacturer Name:          wch.cn
+Status:                     Started
+Driver Name:                oem42.inf
+
