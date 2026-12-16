@@ -1,6 +1,6 @@
-# PSA Scan v0.3.1-alpha
+# PSA Scan v0.3.1-beta
 
-**Early alpha: for testers.** PSA Scan now spots a USB adapter that's plugged in but not working and helps you fix it. A yellow note appears on the Vehicle page (and **Settings > Check my adapter** looks on request) saying what is wrong and what to do about it.
+**Beta: for testers.** The first beta, with the new app icon. PSA Scan now spots a USB adapter that's plugged in but not working and helps you fix it. A yellow note appears on the Vehicle page (and **Settings > Check my adapter** looks on request) saying what is wrong and what to do about it.
 
 - **Windows:** a CH340/CH341 adapter with no driver gets an **Install driver** button; other makes get a link to the maker's driver page. While the driver downloads you can press **Cancel**; if the download stalls for 30 seconds it stops and gives you WCH's download page instead. When WCH's installer closes, PSA Scan checks the adapter again and tells you whether the driver went in. Tested with English and German Windows.
 - **Linux:** shows a command to copy if you aren't allowed to use the adapter (the serial group) or the Braille service (brltty) has grabbed it.
