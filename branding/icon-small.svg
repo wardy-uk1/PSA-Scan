@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 120 120">
+  <!-- PSA Scan app icon, simplified for 32 px and below. GPL-3.0, part of PSA Scan. -->
+  <rect width="120" height="120" rx="26" fill="#0F2A4A"/>
+  <path d="M8 88 V74 Q8 65 18 62 L31 44 Q36 37 47 37 H75 Q86 37 92 45 L104 62 Q112 65 112 74 V88 Z" fill="#FFFFFF"/>
+  <path d="M38 51 H82 L76 75 H44 Z" fill="#0F2A4A"/>
+  <circle cx="53" cy="63" r="6" fill="#F5A524"/><circle cx="67" cy="63" r="6" fill="#F5A524"/>
+  <circle cx="33" cy="88" r="13" fill="#0F2A4A" stroke="#FFFFFF" stroke-width="7"/><circle cx="87" cy="88" r="13" fill="#0F2A4A" stroke="#FFFFFF" stroke-width="7"/>
+</svg>

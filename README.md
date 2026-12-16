@@ -1,3 +1,5 @@
+<p align="center"><img src="branding/psascan-256.png" alt="PSA Scan icon" width="128"></p>
+
 # PSA Scan
 
 PSA Scan is a free, open-source diagnostic tool for Windows, Linux and macOS, in the spirit of FORScan but for Citroën/Peugeot (PSA) cars. It talks to your car through a cheap OBD adapter and shows you, in plain English, what is wrong. It is licensed under GPL-3.0. "PSA Scan" is a working name and may change.
@@ -41,11 +43,11 @@ Nothing from WCH is bundled with PSA Scan.
 
 ## Platforms
 
-PSA Scan runs on Windows, Linux and macOS. Download the build for your system from the latest CI run on GitHub and unzip it. Keep the `data` and `servicebook` folders next to the program, because it reads its vehicle information from there.
+PSA Scan runs on Windows, Linux and macOS. Download the build for your system from the latest CI run on GitHub and unzip it. On Windows and Linux, keep the `data` and `servicebook` folders next to the program, because it reads its vehicle information from there (on macOS they are inside the app).
 
 - **Windows:** run `PsaScan.exe`. Windows may warn that the app is unrecognised (it isn't signed yet). Click "More info", then "Run anyway". USB and Bluetooth adapters appear as COM ports (for example `COM3`).
-- **Linux:** make the file runnable with `chmod +x PsaScan`, then run `./PsaScan`. To use a USB or Bluetooth serial adapter, add yourself to the `dialout` group with `sudo usermod -aG dialout $USER`, then log out and back in. Ports look like `/dev/ttyUSB0`.
-- **macOS:** the first time, right-click `PsaScan` and choose Open. On macOS 15 (Sequoia) and later, try to open the app once, then go to System Settings → Privacy & Security and click "Open Anyway" (or run `xattr -d com.apple.quarantine PsaScan` in Terminal). Ports look like `/dev/tty.usbserial-…`.
+- **Linux:** make the file runnable with `chmod +x PsaScan`, then run `./PsaScan`. To add PSA Scan, with its icon, to your applications menu, run `./install-desktop-entry.sh` from the same folder (run it again if you move the folder; `./install-desktop-entry.sh --remove` takes it out). To use a USB or Bluetooth serial adapter, add yourself to the `dialout` group with `sudo usermod -aG dialout $USER`, then log out and back in. Ports look like `/dev/ttyUSB0`.
+- **macOS:** unzip to get **PSA Scan.app** and drag it into Applications if you like. The first time, right-click it and choose Open. On macOS 15 (Sequoia) and later, try to open the app once, then go to System Settings → Privacy & Security and click "Open Anyway" (or run `xattr -dr com.apple.quarantine "/Applications/PSA Scan.app"` in Terminal). Ports look like `/dev/tty.usbserial-…`.
 - **J2534 is Windows-only for now.**
 
 To build it yourself with .NET 8, for example for Windows:

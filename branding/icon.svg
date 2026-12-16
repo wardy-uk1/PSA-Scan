@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 120 120">
+  <!-- PSA Scan app icon (full detail, 48 px and up). GPL-3.0, part of PSA Scan. -->
+  <rect width="120" height="120" rx="26" fill="#0F2A4A"/>
+  <polyline points="14,26 40,26 47,14 55,35 62,26 106,26" fill="none" stroke="#F5A524" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M14 84 V72 Q14 64 22 62 L32 48 Q36 42 46 42 H76 Q86 42 92 50 L100 62 Q106 64 106 72 V84 Z" fill="#FFFFFF"/>
+  <path d="M40 54 H80 L75 73 H45 Z" fill="#0F2A4A"/>
+  <circle cx="49" cy="60" r="2.8" fill="#FFFFFF"/><circle cx="57" cy="60" r="2.8" fill="#FFFFFF"/><circle cx="65" cy="60" r="2.8" fill="#F5A524"/><circle cx="73" cy="60" r="2.8" fill="#FFFFFF"/>
+  <circle cx="53" cy="67" r="2.8" fill="#FFFFFF"/><circle cx="61" cy="67" r="2.8" fill="#F5A524"/><circle cx="69" cy="67" r="2.8" fill="#FFFFFF"/>
+  <circle cx="36" cy="84" r="10" fill="#0F2A4A" stroke="#FFFFFF" stroke-width="5"/><circle cx="84" cy="84" r="10" fill="#0F2A4A" stroke="#FFFFFF" stroke-width="5"/>
+</svg>

@@ -8,6 +8,12 @@
 
 The Windows driver comes straight from WCH's website and is only run if it is signed by WCH. Nothing from WCH is included in PSA Scan.
 
+**New icon:** PSA Scan has its own icon: a car with the diagnostic socket in its side and a live trace above it.
+
+- **Windows:** on the program, its windows, the taskbar, the Start menu and the installer.
+- **macOS:** the download is now an app, **PSA Scan.app**, with the icon in the Dock and Finder. The first time, right-click it and choose Open (on macOS 15 and later, use **Open Anyway** in System Settings → Privacy & Security).
+- **Linux:** the icon shows on the window. To add PSA Scan to your applications menu, run `./install-desktop-entry.sh` from the PSA Scan folder.
+
 ---
 
 # PSA Scan v0.3.0-alpha

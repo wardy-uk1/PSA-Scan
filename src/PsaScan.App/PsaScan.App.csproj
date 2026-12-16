@@ -6,6 +6,8 @@
     <RootNamespace>PsaScan.App</RootNamespace>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The .exe icon in Explorer and the taskbar. Made by tools/make-icons.py from branding/icon.svg. -->
+    <ApplicationIcon>Assets\psascan.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
@@ -30,6 +32,8 @@
     <None Include="..\..\data\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" LinkBase="data" />
     <!-- ServiceBook's screens (copied by tools/update-servicebook.sh) and PSA Scan's bridge for them. -->
     <None Include="..\..\servicebook\**" Exclude="..\..\servicebook\SOURCE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" LinkBase="servicebook" />
+    <!-- Window icon (all systems). -->
+    <AvaloniaResource Include="Assets\psascan.ico" />
     <EmbeddedResource Include="Docs\sbhost.js" LogicalName="PsaScan.App.Docs.sbhost.js" />
   </ItemGroup>
 </Project>

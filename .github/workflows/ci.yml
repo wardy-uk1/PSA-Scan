@@ -80,20 +80,49 @@ jobs:
       - name: Publish single-file app
         run: dotnet publish src/PsaScan.App -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/${{ matrix.rid }}
 
-      # Apple Silicon kills unsigned executables, so ad-hoc sign the main binary on the macOS runners.
-      - name: Ad-hoc sign (macOS)
-        if: startsWith(matrix.rid, 'osx-')
-        env:
-          RID: ${{ matrix.rid }}
-        run: |
-          codesign --force --sign - "publish/${RID}/PsaScan"
-          codesign -v "publish/${RID}/PsaScan"
-
       - name: Make the binary executable (Linux, macOS)
         if: "!startsWith(matrix.rid, 'win-')"
         env:
           RID: ${{ matrix.rid }}
         run: chmod +x "publish/${RID}/PsaScan"
+
+      # Linux: the menu icon and the script that adds PSA Scan to the applications menu.
+      - name: Add menu icon and script (Linux)
+        if: startsWith(matrix.rid, 'linux-')
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          cp packaging/linux/psascan.png packaging/linux/install-desktop-entry.sh "publish/${RID}/"
+          chmod +x "publish/${RID}/install-desktop-entry.sh"
+
+      # macOS shows an app's icon only on a .app bundle. The program and its libraries go in Contents/MacOS;
+      # data/ and servicebook/ go in Contents/Resources with links from Contents/MacOS, because the program
+      # looks for them next to itself and codesign only accepts code in Contents/MacOS.
+      # Apple Silicon kills unsigned code, so the bundle is ad-hoc signed.
+      - name: Build and sign the app bundle (macOS)
+        if: startsWith(matrix.rid, 'osx-')
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          if [ -n "$TAG" ]; then version="${TAG#v}"; version="${version%%-*}"; else version="0.0.0"; fi
+          app="bundle/${RID}/PSA Scan.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          for item in "publish/${RID}"/*; do
+            name=$(basename "$item")
+            case "$name" in
+              PsaScan|*.dylib) cp -R "$item" "$app/Contents/MacOS/" ;;
+              *) cp -R "$item" "$app/Contents/Resources/"; ln -s "../Resources/$name" "$app/Contents/MacOS/$name" ;;
+            esac
+          done
+          cp packaging/macos/PsaScan.icns "$app/Contents/Resources/"
+          sed "s/VERSION/${version}/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+          plutil -lint "$app/Contents/Info.plist"
+          chmod +x "$app/Contents/MacOS/PsaScan"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          # ditto keeps the links, the signature and the run permission (upload-artifact would drop them).
+          mkdir -p dist
+          ditto -c -k --keepParent "$app" "dist/PsaScan-${TAG:-ci}-${RID}.zip"
 
       # Windows only: version for the installer, portable zip, Inno Setup installer.
       - name: Work out the version (Windows)
@@ -135,8 +164,15 @@ jobs:
           name: PsaScan-win-x64
           path: dist/
 
-      - name: Upload artifact
-        if: matrix.rid != 'win-x64'
+      - name: Upload artifact (macOS)
+        if: startsWith(matrix.rid, 'osx-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: PsaScan-${{ matrix.rid }}
+          path: dist/
+
+      - name: Upload artifact (Linux)
+        if: startsWith(matrix.rid, 'linux-')
         uses: actions/upload-artifact@v4
         with:
           name: PsaScan-${{ matrix.rid }}
@@ -151,8 +187,16 @@ jobs:
         run: gh release upload $env:TAG (Get-ChildItem dist\*).FullName --clobber
         # dist\ holds PsaScan-<tag>-win-x64.zip and PsaScan-<tag>-setup.exe
 
-      - name: Attach zip to the release
-        if: env.TAG != '' && matrix.rid != 'win-x64'
+      - name: Attach zip to the release (macOS)
+        if: env.TAG != '' && startsWith(matrix.rid, 'osx-')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RID: ${{ matrix.rid }}
+        run: gh release upload "$TAG" "dist/PsaScan-${TAG}-${RID}.zip" --clobber
+
+      - name: Attach zip to the release (Linux)
+        if: env.TAG != '' && startsWith(matrix.rid, 'linux-')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
