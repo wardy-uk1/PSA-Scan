@@ -32,6 +32,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseName}
+SetupIconFile=..\src\PsaScan.App\Assets\psascan.ico
 UninstallDisplayIcon={app}\PsaScan.exe
 LicenseFile=..\LICENSE
 Compression=lzma2

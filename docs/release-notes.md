@@ -1,12 +1,18 @@
-# PSA Scan v0.3.1-alpha
+# PSA Scan v0.3.1-beta
 
-**Early alpha: for testers.** PSA Scan now spots a USB adapter that's plugged in but not working and helps you fix it. A yellow note appears on the Vehicle page (and **Settings > Check my adapter** looks on request) saying what is wrong and what to do about it.
+**Beta: for testers.** The first beta, with the new app icon. PSA Scan now spots a USB adapter that's plugged in but not working and helps you fix it. A yellow note appears on the Vehicle page (and **Settings > Check my adapter** looks on request) saying what is wrong and what to do about it.
 
 - **Windows:** a CH340/CH341 adapter with no driver gets an **Install driver** button; other makes get a link to the maker's driver page. While the driver downloads you can press **Cancel**; if the download stalls for 30 seconds it stops and gives you WCH's download page instead. When WCH's installer closes, PSA Scan checks the adapter again and tells you whether the driver went in. Tested with English and German Windows.
 - **Linux:** shows a command to copy if you aren't allowed to use the adapter (the serial group) or the Braille service (brltty) has grabbed it.
 - **macOS:** tells you if an old WCH driver is stopping the adapter from appearing.
 
 The Windows driver comes straight from WCH's website and is only run if it is signed by WCH. Nothing from WCH is included in PSA Scan.
+
+**New icon:** PSA Scan has its own icon: a car with the diagnostic socket in its side and a live trace above it.
+
+- **Windows:** on the program, its windows, the taskbar, the Start menu and the installer.
+- **macOS:** the download is now an app, **PSA Scan.app**, with the icon in the Dock and Finder. The first time, right-click it and choose Open (on macOS 15 and later, use **Open Anyway** in System Settings → Privacy & Security).
+- **Linux:** the icon shows on the window. To add PSA Scan to your applications menu, run `./install-desktop-entry.sh` from the PSA Scan folder.
 
 ---
 

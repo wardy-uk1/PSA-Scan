@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="PsaScan.App.Views.ConfirmDialog"
+        Icon="/Assets/psascan.ico"
         Title="PSA Scan"
         Width="420" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">

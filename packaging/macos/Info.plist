@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- PSA Scan.app's description. CI replaces VERSION with the release version. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>PSA Scan</string>
+    <key>CFBundleDisplayName</key>
+    <string>PSA Scan</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.wardy-uk1.psascan</string>
+    <key>CFBundleExecutable</key>
+    <string>PsaScan</string>
+    <key>CFBundleIconFile</key>
+    <string>PsaScan</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>VERSION</string>
+    <key>CFBundleVersion</key>
+    <string>VERSION</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>

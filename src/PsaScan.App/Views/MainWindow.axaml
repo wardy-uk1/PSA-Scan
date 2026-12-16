@@ -4,6 +4,7 @@
         xmlns:views="using:PsaScan.App.Views"
         xmlns:conv="using:PsaScan.App.Converters"
         x:Class="PsaScan.App.Views.MainWindow"
+        Icon="/Assets/psascan.ico"
         x:DataType="vm:ShellViewModel"
         Title="PSA Scan"
         Width="1180" Height="740" MinWidth="900" MinHeight="560"

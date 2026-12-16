@@ -3,6 +3,7 @@
         xmlns:live="using:PsaScan.Presentation.LiveData"
         xmlns:conv="using:PsaScan.App.Converters"
         x:Class="PsaScan.App.Views.AddReadingsDialog"
+        Icon="/Assets/psascan.ico"
         x:DataType="live:AddReadingsViewModel"
         Title="Add readings"
         Width="860" Height="580" MinWidth="620" MinHeight="400"
